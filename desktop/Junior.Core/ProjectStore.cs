@@ -215,7 +215,7 @@ public sealed class ProjectStore(string dataDir)
     }
 
     /// <summary>Text files for a review: the task's files first, then other recent source files, within a size budget.</summary>
-    public List<(string Path, string Content)> FilesForReview(string id, StoryTask task, int budgetChars = 120_000)
+    public List<(string Path, string Content)> FilesForReview(string id, StoryTask task, int budgetChars = 30_000)
     {
         var ws = Path.GetFullPath(WorkspaceDir(id));
         var all = Directory.Exists(ws)

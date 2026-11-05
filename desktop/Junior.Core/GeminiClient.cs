@@ -21,7 +21,7 @@ public sealed class GeminiClient(HttpClient http)
     /// <paramref name="schema"/> is an OpenAPI-subset schema (types OBJECT/ARRAY/STRING/INTEGER/BOOLEAN) that the model must follow.
     /// </summary>
     public async Task<T> GenerateJsonAsync<T>(string apiKey, string model, string systemInstruction, string prompt, JsonObject schema,
-        double temperature = 0.4, CancellationToken ct = default)
+        double temperature = 0.4, int maxOutputTokens = 8192, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(apiKey))
             throw new HostException("Add your Gemini API key in Settings (or set GEMINI_API_KEY). Get one at aistudio.google.com/apikey.");
@@ -38,7 +38,11 @@ public sealed class GeminiClient(HttpClient http)
             {
                 ["temperature"] = temperature,
                 ["responseMimeType"] = "application/json",
-                ["responseSchema"] = schema,
+                ["responseSchema"] = schema.DeepClone(), // schemas are shared statics; a JsonNode can only have one parent
+                ["maxOutputTokens"] = maxOutputTokens,
+                // Thinking tokens count against the free quota. Structured extraction doesn't need deep reasoning.
+                // ("minimal" is only accepted by Flash-Lite models; 3.8 Flash's lowest level is "low".)
+                ["thinkingConfig"] = new JsonObject { ["thinkingLevel"] = model.Contains("lite", StringComparison.OrdinalIgnoreCase) ? "minimal" : "low" },
             },
         };
 
@@ -58,6 +62,7 @@ public sealed class GeminiClient(HttpClient http)
                 await Task.Delay(TimeSpan.FromSeconds(4 * attempt), ct);
                 continue;
             }
+            if (res.StatusCode == HttpStatusCode.ServiceUnavailable) throw new AiOverloadedException(ErrorMessage(res.StatusCode, text, model));
             if (!res.IsSuccessStatusCode) throw new HostException(ErrorMessage(res.StatusCode, text, model));
 
             var root = JsonNode.Parse(text);
@@ -69,7 +74,7 @@ public sealed class GeminiClient(HttpClient http)
                     ? $"Gemini declined to answer ({finish}). Try another repository or rephrase."
                     : "Gemini returned an empty answer. Try again.");
             if (finish == "MAX_TOKENS")
-                throw new HostException("The answer was cut off (too long). Try a smaller repository or a Pro model.");
+                throw new HostException("The answer was cut off (too long). Try again or pick a bigger model in Settings.");
             try
             {
                 return JsonSerializer.Deserialize<T>(answer, Json.Options) ?? throw new JsonException("null");
@@ -84,13 +89,16 @@ public sealed class GeminiClient(HttpClient http)
 
     private static string ErrorMessage(HttpStatusCode code, string body, string model)
     {
-        var msg = (string?)JsonNode.Parse(body)?["error"]?["message"] ?? body;
+        string msg;
+        try { msg = (string?)JsonNode.Parse(body)?["error"]?["message"] ?? body; }
+        catch (JsonException) { msg = body; }
         return code switch
         {
             HttpStatusCode.BadRequest when msg.Contains("API key", StringComparison.OrdinalIgnoreCase) => "Your Gemini API key is invalid. Check it in Settings.",
             HttpStatusCode.Forbidden => "Your Gemini API key doesn't have access to this model or project.",
             HttpStatusCode.NotFound => $"The model \"{model}\" doesn't exist or was retired. Pick another one in Settings.",
-            HttpStatusCode.TooManyRequests => "Gemini quota exceeded. Wait a minute or use a key with a higher limit.",
+            HttpStatusCode.TooManyRequests => "Gemini free quota exceeded. Wait a minute, pick a Flash-Lite model, or switch to Claude in Settings.",
+            HttpStatusCode.ServiceUnavailable => $"Gemini ({model}) is overloaded right now. Try again in a minute or switch model/provider in Settings.",
             _ => $"Gemini error ({(int)code}): {msg}",
         };
     }

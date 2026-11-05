@@ -16,10 +16,11 @@ public sealed record RepositorySnapshot(string Owner, string Name, string Defaul
 /// </summary>
 public sealed partial class RepositoryIngestor(HttpClient http)
 {
-    private const int MaxTreeLines = 900;
-    private const int MaxKeyFiles = 28;
-    private const int MaxFileChars = 14_000;
-    private const int MaxTotalChars = 180_000; // keeps the prompt well inside Flash's context window
+    // Budgets sized for free tiers: ~12k input tokens per analysis (was ~50k).
+    private const int MaxTreeLines = 350;
+    private const int MaxKeyFiles = 14;
+    private const int MaxFileChars = 4_500;
+    private const int MaxTotalChars = 40_000;
 
     private static readonly string[] Ignored =
     [
@@ -70,6 +71,7 @@ public sealed partial class RepositoryIngestor(HttpClient http)
             if (total >= MaxTotalChars) break;
             var content = await GetRawAsync(owner, repo, branch, p, token, ct);
             if (content is null) continue;
+            content = Compact(content);
             if (content.Length > MaxFileChars) content = content[..MaxFileChars] + "\n… (truncated)";
             total += content.Length;
             files.Add((p, content));
@@ -111,6 +113,22 @@ public sealed partial class RepositoryIngestor(HttpClient http)
             .Take(MaxKeyFiles).Select(x => x.Path)];
     }
 
+    /// <summary>Drops blank lines, trailing spaces and license headers' indentation becomes single spaces per level. Cuts ~25% of tokens.</summary>
+    public static string Compact(string text)
+    {
+        var sb = new StringBuilder(text.Length);
+        foreach (var raw in text.Replace("\r\n", "\n").Split('\n'))
+        {
+            var line = raw.TrimEnd();
+            if (line.Length == 0) continue;
+            var indent = 0;
+            while (indent < line.Length && (line[indent] == ' ' || line[indent] == '\t')) indent++;
+            var level = line[..indent].Replace("\t", "    ").Length / 2;
+            sb.Append(' ', Math.Min(level, 12)).AppendLine(line[indent..]);
+        }
+        return sb.ToString();
+    }
+
     /// <summary>Indented tree, folders first, capped so huge repos don't flood the prompt.</summary>
     public static string RenderTree(IEnumerable<string> paths)
     {
@@ -125,7 +143,7 @@ public sealed partial class RepositoryIngestor(HttpClient http)
             for (var i = common; i < parts.Length; i++)
             {
                 if (++lines > MaxTreeLines) return sb.Append("… (tree truncated)\n").ToString();
-                sb.Append(' ', i * 2).Append(parts[i]).Append(i < parts.Length - 1 ? "/\n" : "\n");
+                sb.Append(' ', i).Append(parts[i]).Append(i < parts.Length - 1 ? "/\n" : "\n");
             }
             previous = parts;
         }

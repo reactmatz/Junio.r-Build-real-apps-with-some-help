@@ -8,48 +8,42 @@ namespace Junior.Core;
 /// Module A — reverse-engineering engine. Reads a repository and asks Gemini for a pedagogical storyboard:
 /// milestones of sequential tasks, each with the "why" behind the original architecture.
 /// </summary>
-public sealed class StoryboardEngine(RepositoryIngestor ingestor, GeminiClient gemini)
+public sealed class StoryboardEngine(RepositoryIngestor ingestor, AiClient ai)
 {
     private sealed record AiTask(string Title, string Description, string ArchitecturalReasoning, List<string>? FilesToCreate,
         List<string>? ExpectedConcepts, List<string>? TestCriteria, List<string>? SetupCommands, int? EstimatedMinutes);
     private sealed record AiMilestone(string Title, string Goal, List<AiTask> Tasks);
     private sealed record AiAnalysis(string Summary, List<string> Stack, List<ArchitectureLayer> Architecture, List<AiMilestone> Milestones);
 
+    // Kept short on purpose: every token here is paid on every analysis.
     private const string SystemPrompt = """
-        You are a principal engineer and an outstanding teacher. You reverse-engineer real repositories into a
-        step-by-step rebuild course for a junior developer who will recreate the project from an empty folder.
-        Rules:
-        - Order tasks so every task only depends on earlier ones; each task is 10–40 minutes of focused work.
-        - Group tasks into 3–8 milestones that mirror how a real team would ship the project (setup → data → domain → API → UI → quality/CI).
-        - Use the project's real stack, folder names and file paths. Never invent technologies that are not in the repository.
-        - architecturalReasoning explains WHY the original authors made this decision, the trade-off, and what would break otherwise.
-        - testCriteria are concrete and verifiable by reading the code (e.g. "debit() throws AccountNotFoundError for an unknown id").
-        - filesToCreate are paths relative to the repository root.
-        - Write in clear, friendly English.
+        Turn the repository into a rebuild course for a junior dev starting from an empty folder.
+        - 3-6 milestones (setup → data → domain → API → UI → CI), 2-5 tasks each, in dependency order, 10-40 min per task.
+        - Use the repo's real stack and paths; invent nothing.
+        - architecturalReasoning: why the authors chose this and the trade-off (≤60 words).
+        - description ≤60 words. testCriteria: 2-4 concrete checks verifiable from code.
+        - Plain, friendly English. Be concise.
         """;
 
     private static readonly JsonObject Schema = Obj(
-        ("summary", Str("2–3 sentences: what the project does and how it is built"), true),
-        ("stack", Arr(Str(), "Main technologies, e.g. React 18, ASP.NET Core 8, PostgreSQL"), true),
-        ("architecture", Arr(Obj(
-            ("name", Str("Layer or component name"), true),
-            ("technology", Str(), true),
-            ("responsibility", Str(), true))), true),
+        ("summary", Str(), true),
+        ("stack", Arr(Str()), true),
+        ("architecture", Arr(Obj(("name", Str(), true), ("technology", Str(), true), ("responsibility", Str(), true))), true),
         ("milestones", Arr(Obj(
             ("title", Str(), true),
-            ("goal", Str("What works at the end of this milestone"), true),
+            ("goal", Str(), true),
             ("tasks", Arr(Obj(
                 ("title", Str(), true),
-                ("description", Str("What to build, step by step"), true),
-                ("architecturalReasoning", Str("The pedagogical why"), true),
+                ("description", Str(), true),
+                ("architecturalReasoning", Str(), true),
                 ("filesToCreate", Arr(Str()), true),
                 ("expectedConcepts", Arr(Str()), true),
                 ("testCriteria", Arr(Str()), true),
-                ("setupCommands", Arr(Str(), "Shell commands needed in this step, if any"), false),
+                ("setupCommands", Arr(Str()), false),
                 ("estimatedMinutes", Int(), false))), true))), true));
 
     /// <summary>analyzeRepository(repoUrl, geminiApiKey) from the spec.</summary>
-    public async Task<RepositoryAnalysis> AnalyzeRepositoryAsync(string repoUrl, string geminiApiKey, string model, string? githubToken,
+    public async Task<RepositoryAnalysis> AnalyzeRepositoryAsync(string repoUrl, AiTarget target, string? githubToken,
         Action<string, int, int>? progress = null, CancellationToken ct = default)
     {
         const int steps = 5;
@@ -57,11 +51,11 @@ public sealed class StoryboardEngine(RepositoryIngestor ingestor, GeminiClient g
         var snap = await ingestor.FetchAsync(repoUrl, githubToken, s => progress?.Invoke(s, ++n, steps), ct);
 
         progress?.Invoke("Generating pedagogical storyboard & tasks", 4, steps);
-        var ai = await gemini.GenerateJsonAsync<AiAnalysis>(geminiApiKey, model, SystemPrompt, BuildPrompt(snap), Schema, 0.35, ct);
-        if (ai.Milestones is not { Count: > 0 }) throw new HostException("Gemini couldn't build a storyboard for this repository. Try again.");
+        var result = await ai.GenerateJsonAsync<AiAnalysis>(target, SystemPrompt, BuildPrompt(snap), Schema, 0.3, 12_000, ct);
+        if (result.Milestones is not { Count: > 0 }) throw new HostException("The AI couldn't build a storyboard for this repository. Try again.");
 
         progress?.Invoke("Finalizing", 5, steps);
-        var milestones = ai.Milestones.Select((m, mi) => new Milestone
+        var milestones = result.Milestones.Select((m, mi) => new Milestone
         {
             Id = $"m{mi + 1}",
             Title = m.Title.Trim(),
@@ -88,13 +82,13 @@ public sealed class StoryboardEngine(RepositoryIngestor ingestor, GeminiClient g
             Owner = snap.Owner,
             Name = snap.Name,
             DefaultBranch = snap.DefaultBranch,
-            Summary = ai.Summary,
-            Stack = ai.Stack,
-            Architecture = ai.Architecture,
+            Summary = result.Summary,
+            Stack = result.Stack,
+            Architecture = result.Architecture,
             Milestones = milestones,
             FileCount = snap.Paths.Count,
             FileTree = snap.FileTree,
-            Model = model,
+            Model = target.Model,
             CreatedAt = DateTimeOffset.UtcNow,
         };
     }
@@ -105,11 +99,8 @@ public sealed class StoryboardEngine(RepositoryIngestor ingestor, GeminiClient g
         sb.AppendLine($"Repository: {s.Owner}/{s.Name} (branch {s.DefaultBranch})");
         if (s.Description.Length > 0) sb.AppendLine($"Description: {s.Description}");
         sb.AppendLine($"Files: {s.Paths.Count}{(s.Truncated ? " (GitHub truncated the tree)" : "")}");
-        sb.AppendLine().AppendLine("## File tree").AppendLine("```").Append(s.FileTree).AppendLine("```");
-        sb.AppendLine().AppendLine("## Key files");
-        foreach (var (path, content) in s.KeyFiles)
-            sb.AppendLine($"### {path}").AppendLine("```").AppendLine(content).AppendLine("```");
-        sb.AppendLine().AppendLine("Build the rebuild storyboard for this repository following the rules.");
+        sb.AppendLine("## Tree").Append(s.FileTree);
+        foreach (var (path, content) in s.KeyFiles) sb.AppendLine($"## {path}").Append(content);
         return sb.ToString();
     }
 }

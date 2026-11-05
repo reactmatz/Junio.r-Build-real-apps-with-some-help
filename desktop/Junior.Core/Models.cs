@@ -113,7 +113,10 @@ public sealed record JobProgress(string Id, string Title, string Step, int Done,
 public sealed record FileNode(string Path, string Name, bool IsDir, long Size, IReadOnlyList<FileNode>? Children);
 
 /// <summary>Error whose message is safe and useful to show to the user.</summary>
-public sealed class HostException(string message, Exception? inner = null) : Exception(message, inner);
+public class HostException(string message, Exception? inner = null) : Exception(message, inner);
+
+/// <summary>The provider is temporarily overloaded (Gemini 503 / Claude 529): worth retrying on a fallback model.</summary>
+public sealed class AiOverloadedException(string message) : HostException(message);
 
 public static class Json
 {

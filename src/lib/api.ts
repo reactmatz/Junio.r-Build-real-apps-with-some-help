@@ -16,7 +16,17 @@ export const api = {
   appInfo: () => invoke<{ version: string; dataDir: string | null; machine: string }>("app_info"),
 
   getSettings: () => invoke<Settings>("get_settings"),
-  saveSettings: (s: { geminiApiKey?: string; githubToken?: string; model?: string; clearGeminiKey?: boolean; clearGitHubToken?: boolean }) =>
+  saveSettings: (s: {
+    provider?: "gemini" | "claude";
+    geminiApiKey?: string;
+    model?: string;
+    anthropicApiKey?: string;
+    claudeModel?: string;
+    githubToken?: string;
+    clearGeminiKey?: boolean;
+    clearAnthropicKey?: boolean;
+    clearGitHubToken?: boolean;
+  }) =>
     invoke<Settings>("save_settings", s),
 
   // Module A

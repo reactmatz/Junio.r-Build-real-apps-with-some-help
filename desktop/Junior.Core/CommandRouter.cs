@@ -41,10 +41,10 @@ public sealed class CommandRouter : IDisposable
         _projects = new ProjectStore(config.DataDir);
         var http = new HttpClient { Timeout = TimeSpan.FromMinutes(4) };
         http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Junio.r", Version));
-        var gemini = new GeminiClient(http);
-        _storyboard = new StoryboardEngine(new RepositoryIngestor(http), gemini);
-        _reviewer = new CodeReviewer(gemini);
-        _mentor = new MentorService(gemini);
+        var ai = new AiClient(new GeminiClient(http), new ClaudeClient(http));
+        _storyboard = new StoryboardEngine(new RepositoryIngestor(http), ai);
+        _reviewer = new CodeReviewer(ai);
+        _mentor = new MentorService(ai);
         _companion = new CompanionServer(this, config.DataDir, webRoot);
         _companion.Changed += () => Emit("companion", _companion.Info(_config.Load()));
         _terminal.Line += l =>
@@ -92,8 +92,14 @@ public sealed class CommandRouter : IDisposable
                 var key = OptArg<string>(args, "geminiApiKey");
                 var gh = OptArg<string>(args, "githubToken");
                 var model = OptArg<string>(args, "model");
+                var aKey = OptArg<string>(args, "anthropicApiKey");
+                var cModel = OptArg<string>(args, "claudeModel");
+                var provider = OptArg<string>(args, "provider");
                 _config.Update(c => c with
                 {
+                    Provider = provider is AiProviders.Gemini or AiProviders.Claude ? provider : c.Provider,
+                    AnthropicApiKey = OptArg<bool>(args, "clearAnthropicKey") ? null : string.IsNullOrWhiteSpace(aKey) ? c.AnthropicApiKey : aKey.Trim(),
+                    ClaudeModel = string.IsNullOrWhiteSpace(cModel) ? c.ClaudeModel : cModel.Trim(),
                     GeminiApiKey = OptArg<bool>(args, "clearGeminiKey") ? null : string.IsNullOrWhiteSpace(key) ? c.GeminiApiKey : key.Trim(),
                     GitHubToken = OptArg<bool>(args, "clearGitHubToken") ? null : string.IsNullOrWhiteSpace(gh) ? c.GitHubToken : gh.Trim(),
                     Model = string.IsNullOrWhiteSpace(model) ? c.Model : model.Trim(),
@@ -105,9 +111,9 @@ public sealed class CommandRouter : IDisposable
             case "analyze_repository":
             {
                 var url = Arg<string>(args, "repoUrl");
-                var key = cfg.ResolvedGeminiKey ?? "";
+                var target = cfg.Target();
                 var analysis = await Exclusive("Analyzing repository", async report =>
-                    _projects.Create(await _storyboard.AnalyzeRepositoryAsync(url, key, cfg.Model, cfg.ResolvedGitHubToken,
+                    _projects.Create(await _storyboard.AnalyzeRepositoryAsync(url, target, cfg.ResolvedGitHubToken,
                         (step, done, total) => report(step, done, total))));
                 _config.Update(c => c with { LastProjectId = analysis.Id });
                 EmitSync();
@@ -165,7 +171,7 @@ public sealed class CommandRouter : IDisposable
                 var taskId = Arg<string>(args, "taskId");
                 var a = _projects.Get(projectId);
                 var task = a.Milestones.SelectMany(m => m.Tasks).FirstOrDefault(t => t.Id == taskId) ?? throw new HostException("Task not found.");
-                var key = cfg.ResolvedGeminiKey ?? "";
+                var target = cfg.Target();
                 _projects.SetTaskStatus(projectId, taskId, StoryStatus.InReview);
                 Emit("project", _projects.Get(projectId));
                 PullRequestReview review;
@@ -177,7 +183,7 @@ public sealed class CommandRouter : IDisposable
                         var files = _projects.FilesForReview(projectId, task);
                         report("AI Tech Lead is reviewing", 2, 3);
                         var number = _projects.Reviews(projectId).Count + 1;
-                        return await _reviewer.ReviewPullRequestAsync(CodeReviewer.FormatFiles(files), task, CodeReviewer.RepoContext(a), key, cfg.Model, number);
+                        return await _reviewer.ReviewPullRequestAsync(CodeReviewer.FormatFiles(files), task, CodeReviewer.RepoContext(a), target, number);
                     });
                 }
                 catch
@@ -197,7 +203,7 @@ public sealed class CommandRouter : IDisposable
                 var a = _projects.Get(Arg<string>(args, "projectId"));
                 var taskId = OptArg<string>(args, "taskId");
                 var task = taskId is null ? ProjectStore.ActiveTask(a).Task : a.Milestones.SelectMany(m => m.Tasks).FirstOrDefault(t => t.Id == taskId);
-                return await _mentor.AskAsync(Arg<string>(args, "question"), a, task, cfg.ResolvedGeminiKey ?? "", cfg.Model);
+                return await _mentor.AskAsync(Arg<string>(args, "question"), a, task, cfg.Target());
             }
             case "list_reviews":
                 return _projects.Reviews(Arg<string>(args, "projectId"));

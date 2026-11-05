@@ -6,6 +6,7 @@ import { useEvent } from "../lib/hooks";
 import type { JobProgress, ProjectSummary, RepositoryAnalysis, Settings } from "../lib/types";
 import { Badge, Button, Card, Progress, SectionLabel } from "../components/ui";
 
+const SHORT = ["Metadata", "File tree", "Key files", "Storyboard & tasks", "Finalizing"];
 const STEPS = ["Reading repository metadata", "Extracting file tree", "Reading key files", "Generating pedagogical storyboard & tasks", "Finalizing"];
 
 /** Screen 1 — Project Import & Repository Analysis Hub. */
@@ -20,11 +21,15 @@ export function ImportHub({ settings, onOpen, onSettings }: { settings: Settings
   useEffect(() => {
     api.listProjects().then(setProjects, () => {});
   }, [result]);
-  useEvent<JobProgress>("job", (j) => {
-    if (!running || !j.title.startsWith("Analyzing")) return;
-    const i = STEPS.indexOf(j.step);
-    if (i >= 0) setStep(i);
-  }, [running]);
+  useEvent<JobProgress>(
+    "job",
+    (j) => {
+      if (!running || !j.title.startsWith("Analyzing")) return;
+      const i = STEPS.indexOf(j.step);
+      if (i >= 0) setStep(i);
+    },
+    [running],
+  );
 
   const analyze = async () => {
     setErr(null);
@@ -42,7 +47,9 @@ export function ImportHub({ settings, onOpen, onSettings }: { settings: Settings
     }
   };
 
-  const noKey = settings !== null && !settings.hasGeminiKey;
+  const claude = settings?.provider === "claude";
+  const noKey = settings !== null && !(claude ? settings.hasAnthropicKey : settings.hasGeminiKey);
+  const pct = Math.round((Math.max(step, 0) / STEPS.length) * 100);
   const tasks = result?.milestones.flatMap((m) => m.tasks) ?? [];
   const hours = Math.max(1, Math.round(tasks.reduce((s, t) => s + t.estimatedMinutes, 0) / 60));
 
@@ -58,33 +65,67 @@ export function ImportHub({ settings, onOpen, onSettings }: { settings: Settings
             Rebuild it like a senior.
           </h1>
           <p className="max-w-[640px] text-[15px] leading-relaxed text-fg2 md:text-base">
-            Paste a GitHub repository. Junio.r maps its architecture, turns it into a step-by-step storyboard, and runs you through Pull Requests and CI/CD like a real team.
+            Paste a GitHub repository. Junio.r maps its architecture, turns it into a step-by-step storyboard, and runs you through Pull Requests and CI/CD like
+            a real team.
           </p>
-          <form
-            className="mt-2 flex w-full flex-col gap-2 rounded-xl border border-line bg-panel p-2 shadow-[0_12px_40px_-12px] shadow-violet/20 md:flex-row md:items-center"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!running && url.trim()) void analyze();
-            }}
-          >
-            <label className="flex flex-1 items-center gap-2.5 px-3 py-2">
-              <GitBranch size={18} className="shrink-0 text-fg2" />
-              <input
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                placeholder="https://github.com/owner/repository"
-                className="w-full bg-transparent font-mono text-sm outline-none placeholder:text-muted"
-                spellCheck={false}
-                autoFocus
-              />
-            </label>
-            <Button variant="primary" icon={Sparkles} loading={running} disabled={!url.trim() || noKey} type="submit">
-              Analyze repository
-            </Button>
-          </form>
+          <div className="mt-2 w-full overflow-hidden rounded-xl border border-line bg-panel shadow-[0_12px_40px_-12px] shadow-violet/20">
+            <form
+              className="flex w-full flex-col gap-2 p-2 md:flex-row md:items-center"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!running && url.trim()) void analyze();
+              }}
+            >
+              <label className="flex flex-1 items-center gap-2.5 px-3 py-2">
+                <GitBranch size={18} className="shrink-0 text-fg2" />
+                <input
+                  value={url}
+                  onChange={(e) => setUrl(e.target.value)}
+                  placeholder="https://github.com/owner/repository"
+                  className="w-full bg-transparent font-mono text-sm outline-none placeholder:text-muted"
+                  spellCheck={false}
+                  autoFocus
+                />
+              </label>
+              <Button variant="primary" icon={Sparkles} loading={running} disabled={!url.trim() || noKey} type="submit">
+                Analyze repository
+              </Button>
+            </form>
+            {(running || result) && (
+              <div className="flex flex-col gap-3 border-t border-line px-4 pt-3 pb-4 text-left">
+                <div className="flex items-center gap-2 text-[13px]">
+                  {result ? <Check size={15} className="text-green" /> : <Loader2 size={15} className="animate-spin text-violet-soft" />}
+                  <span className="font-semibold">{result ? "Analysis complete" : (STEPS[step] ?? "Starting")}</span>
+                  <span className="flex-1 truncate font-mono text-[11px] text-muted">· {url.replace(/^https?:\/\/(www\.)?github\.com\//, "")}</span>
+                  <span className="font-mono text-xs font-bold text-violet-soft">{pct}%</span>
+                </div>
+                <Progress value={Math.max(step, 0) / STEPS.length} />
+                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-5">
+                  {STEPS.map((s, i) => {
+                    const state = i < step ? "done" : i === step ? "running" : "pending";
+                    return (
+                      <div
+                        key={s}
+                        className={`flex items-center gap-1.5 text-[11.5px] leading-tight ${state === "pending" ? "text-muted" : state === "running" ? "text-fg" : "text-fg2"}`}
+                      >
+                        {state === "done" ? (
+                          <Check size={13} className="shrink-0 text-green" />
+                        ) : state === "running" ? (
+                          <Loader2 size={13} className="shrink-0 animate-spin text-violet-soft" />
+                        ) : (
+                          <Circle size={13} className="shrink-0" />
+                        )}
+                        <span>{SHORT[i]}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
           {noKey ? (
             <button onClick={onSettings} className="flex items-center gap-1.5 text-xs text-amber hover:underline">
-              <KeyRound size={13} /> Add your Gemini API key to start{!isDesktop && " (on the PC)"}
+              <KeyRound size={13} /> Add your {claude ? "Anthropic" : "Gemini"} API key to start{!isDesktop && " (on the PC)"}
             </button>
           ) : (
             <p className="text-xs text-muted">Public & private repos · Read-only GitHub access · ~1–2 min analysis</p>
@@ -92,86 +133,57 @@ export function ImportHub({ settings, onOpen, onSettings }: { settings: Settings
           {err && <p className="text-sm text-red">{err}</p>}
         </div>
 
-        {/* analysis + overview */}
-        {(running || result) && (
-          <div className="grid w-full gap-5 md:grid-cols-2">
+        {/* overview */}
+        {result && (
+          <div className="w-full max-w-[800px]">
             <Card className="flex flex-col gap-4 p-5">
-              <div className="flex items-center gap-3">
-                <div className="rounded-lg bg-violet/14 p-2">
-                  <Sparkles size={16} className="text-violet-soft" />
-                </div>
+              <div className="flex items-start gap-3">
                 <div className="flex-1">
-                  <div className="text-sm font-semibold">{result ? "Analysis complete" : "AI is analyzing the repository"}</div>
-                  <div className="font-mono text-[11px] text-muted">{url.replace(/^https?:\/\/(www\.)?github\.com\//, "")}</div>
-                </div>
-                <span className="font-mono text-[13px] font-bold text-violet-soft">{Math.round((Math.max(step, 0) / STEPS.length) * 100)}%</span>
-              </div>
-              <Progress value={Math.max(step, 0) / STEPS.length} />
-              <div className="flex flex-col gap-1">
-                {STEPS.map((s, i) => {
-                  const state = i < step ? "done" : i === step ? "running" : "pending";
-                  return (
-                    <div key={s} className={`flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-[13px] ${state === "running" ? "border border-violet/30 bg-violet/8" : ""}`}>
-                      {state === "done" ? <Check size={15} className="text-green" /> : state === "running" ? <Loader2 size={15} className="animate-spin text-violet-soft" /> : <Circle size={15} className="text-muted" />}
-                      <span className={`flex-1 ${state === "pending" ? "text-muted" : ""}`}>{s}</span>
-                      {i === 3 && result && <span className="font-mono text-[11px] text-muted">{tasks.length} steps found</span>}
-                      {i === 1 && result && <span className="font-mono text-[11px] text-muted">{result.fileCount} files</span>}
-                    </div>
-                  );
-                })}
-              </div>
-            </Card>
-
-            {result && (
-              <Card className="flex flex-col gap-4 p-5">
-                <div className="flex items-start gap-3">
-                  <div className="flex-1">
-                    <div className="text-lg font-bold">{result.name}</div>
-                    <div className="font-mono text-[11px] text-muted">
-                      {result.owner}/{result.name} · {result.defaultBranch}
-                    </div>
+                  <div className="text-lg font-bold">{result.name}</div>
+                  <div className="font-mono text-[11px] text-muted">
+                    {result.owner}/{result.name} · {result.defaultBranch}
                   </div>
-                  <Badge tone="green">Analyzed</Badge>
                 </div>
-                <p className="text-[13px] leading-relaxed text-fg2">{result.summary}</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {result.stack.map((s, i) => (
-                    <Badge key={s} tone={(["violet", "green", "amber", "neutral"] as const)[i % 4]}>
-                      {s}
-                    </Badge>
-                  ))}
-                </div>
-                <div className="flex flex-col gap-2">
-                  <SectionLabel>Architecture</SectionLabel>
-                  <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-canvas p-3">
-                    {result.architecture.slice(0, 5).map((l, i) => (
-                      <div key={l.name} className="flex items-center gap-2">
-                        {i > 0 && <ArrowRight size={13} className="text-muted" />}
-                        <div className="rounded-lg border border-violet/30 bg-violet/8 px-2.5 py-1.5" title={l.responsibility}>
-                          <div className="text-[11px] font-semibold">{l.name}</div>
-                          <div className="font-mono text-[10px] text-muted">{l.technology}</div>
-                        </div>
+                <Badge tone="green">Analyzed</Badge>
+              </div>
+              <p className="text-[13px] leading-relaxed text-fg2">{result.summary}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {result.stack.map((s, i) => (
+                  <Badge key={s} tone={(["violet", "green", "amber", "neutral"] as const)[i % 4]}>
+                    {s}
+                  </Badge>
+                ))}
+              </div>
+              <div className="flex flex-col gap-2">
+                <SectionLabel>Architecture</SectionLabel>
+                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-canvas p-3">
+                  {result.architecture.slice(0, 5).map((l, i) => (
+                    <div key={l.name} className="flex items-center gap-2">
+                      {i > 0 && <ArrowRight size={13} className="text-muted" />}
+                      <div className="rounded-lg border border-violet/30 bg-violet/8 px-2.5 py-1.5" title={l.responsibility}>
+                        <div className="text-[11px] font-semibold">{l.name}</div>
+                        <div className="font-mono text-[10px] text-muted">{l.technology}</div>
                       </div>
-                    ))}
-                  </div>
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  {[
-                    [tasks.length, "steps"],
-                    [result.milestones.length, "milestones"],
-                    [`~${hours}h`, "to rebuild"],
-                  ].map(([n, l]) => (
-                    <div key={l} className="rounded-lg bg-elevated px-3 py-2.5">
-                      <div className="font-mono text-base font-bold">{n}</div>
-                      <div className="text-[11px] text-muted">{l}</div>
                     </div>
                   ))}
                 </div>
-                <Button variant="primary" size="lg" icon={ArrowRight} onClick={() => onOpen(result.id)}>
-                  Start Rebuilding This Project
-                </Button>
-              </Card>
-            )}
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                  [tasks.length, "steps"],
+                  [result.milestones.length, "milestones"],
+                  [`~${hours}h`, "to rebuild"],
+                ].map(([n, l]) => (
+                  <div key={l} className="rounded-lg bg-elevated px-3 py-2.5">
+                    <div className="font-mono text-base font-bold">{n}</div>
+                    <div className="text-[11px] text-muted">{l}</div>
+                  </div>
+                ))}
+              </div>
+              <Button variant="primary" size="lg" icon={ArrowRight} onClick={() => onOpen(result.id)}>
+                Start Rebuilding This Project
+              </Button>
+            </Card>
           </div>
         )}
 
@@ -190,7 +202,9 @@ export function ImportHub({ settings, onOpen, onSettings }: { settings: Settings
                         {p.doneTasks}/{p.totalTasks}
                       </span>
                     </div>
-                    <div className="truncate font-mono text-[11px] text-muted">{p.owner}/{p.name}</div>
+                    <div className="truncate font-mono text-[11px] text-muted">
+                      {p.owner}/{p.name}
+                    </div>
                     <Progress value={p.totalTasks ? p.doneTasks / p.totalTasks : 0} />
                   </button>
                   {isDesktop && (

@@ -17,8 +17,12 @@ npm run desktop     # Vite on :1430 + the .NET window (hot reload)
 npm run publish     # single-file Junior.exe in ./publish
 ```
 
-On first launch open **Settings** and paste a Gemini API key (https://aistudio.google.com/apikey), or set
-the `GEMINI_API_KEY` env var. A GitHub token (`GITHUB_TOKEN`) is optional — needed only for private repos
+On first launch open **Settings**, pick a provider and paste its key:
+- **Google Gemini** (free tier) — https://aistudio.google.com/apikey or `GEMINI_API_KEY`
+- **Anthropic Claude** (paid API) — https://console.anthropic.com/settings/keys or `ANTHROPIC_API_KEY`
+
+Prompts and repository context are trimmed to stay light on free quotas (~12k input tokens per analysis),
+and an overloaded model (503/529) is retried once on a lighter one. A GitHub token (`GITHUB_TOKEN`) is optional — needed only for private repos
 or to avoid GitHub's 60 requests/hour anonymous limit.
 
 ### Open in browser

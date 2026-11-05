@@ -118,10 +118,16 @@ export interface JobProgress {
   state: "running" | "done" | "failed";
 }
 
+export type AiProvider = "gemini" | "claude";
+
 export interface Settings {
+  provider: AiProvider;
   hasGeminiKey: boolean;
   geminiKeyFromEnv: boolean;
   model: string;
+  hasAnthropicKey: boolean;
+  anthropicKeyFromEnv: boolean;
+  claudeModel: string;
   hasGitHubToken: boolean;
   companionPort: number;
   companionLan: boolean;
