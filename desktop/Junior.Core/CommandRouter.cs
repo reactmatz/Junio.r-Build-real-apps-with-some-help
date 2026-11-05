@@ -42,7 +42,7 @@ public sealed class CommandRouter : IDisposable
         var http = new HttpClient { Timeout = TimeSpan.FromMinutes(4) };
         http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Junio.r", Version));
         var ai = new AiClient(new GeminiClient(http), new ClaudeClient(http));
-        _storyboard = new StoryboardEngine(new RepositoryIngestor(http), ai);
+        _storyboard = new StoryboardEngine(new RepositoryIngestor(http), ai, Path.Combine(config.DataDir, "analysis-cache"));
         _reviewer = new CodeReviewer(ai);
         _mentor = new MentorService(ai);
         _companion = new CompanionServer(this, config.DataDir, webRoot);
@@ -183,7 +183,8 @@ public sealed class CommandRouter : IDisposable
                         var files = _projects.FilesForReview(projectId, task);
                         report("AI Tech Lead is reviewing", 2, 3);
                         var number = _projects.Reviews(projectId).Count + 1;
-                        return await _reviewer.ReviewPullRequestAsync(CodeReviewer.FormatFiles(files), task, CodeReviewer.RepoContext(a), target, number);
+                        return await _reviewer.ReviewPullRequestAsync(CodeReviewer.FormatFiles(files), task, CodeReviewer.RepoContext(a), target, number,
+                            wait => report(wait, 2, 3));
                     });
                 }
                 catch

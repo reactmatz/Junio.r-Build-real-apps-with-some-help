@@ -22,7 +22,7 @@ public sealed class MentorService(AiClient ai)
         var prompt = task is null
             ? $"## Project\n{context}\n\n## Question\n{question}"
             : $"## Project\n{context}\n\n## Current task: {task.Title}\n{task.Description}\nWhy: {task.ArchitecturalReasoning}\nConcepts: {string.Join(", ", task.ExpectedConcepts)}\n\n## Question\n{question}";
-        var r = await ai.GenerateJsonAsync<AiAnswer>(target, SystemPrompt, prompt, Schema, 0.5, 900, ct);
+        var r = await ai.GenerateJsonAsync<AiAnswer>(target, SystemPrompt, prompt, Schema, 0.5, 900, ct: ct);
         return r.Answer;
     }
 }

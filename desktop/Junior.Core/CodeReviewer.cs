@@ -36,7 +36,7 @@ public sealed class CodeReviewer(AiClient ai)
 
     /// <summary>reviewPullRequest(userCode, taskContext, repoContext) from the spec.</summary>
     public async Task<PullRequestReview> ReviewPullRequestAsync(string userCode, StoryTask task, string repoContext, AiTarget target,
-        int number, CancellationToken ct = default)
+        int number, Action<string>? onWait = null, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(userCode)) throw new HostException("There's no code to review yet. Write the files for this task first.");
 
@@ -48,7 +48,7 @@ public sealed class CodeReviewer(AiClient ai)
         foreach (var c in task.TestCriteria) prompt.AppendLine("- " + c);
         prompt.AppendLine().AppendLine("## Pull Request code").AppendLine(userCode);
 
-        var r = await ai.GenerateJsonAsync<AiReview>(target, SystemPrompt, prompt.ToString(), Schema, 0.2, 3000, ct);
+        var r = await ai.GenerateJsonAsync<AiReview>(target, SystemPrompt, prompt.ToString(), Schema, 0.2, 3000, onWait, ct);
         var comments = (r.Comments ?? []).Select(c => new ReviewComment(c.File, c.Line, c.Severity, c.Message, c.Suggestion)).ToList();
         var tests = r.CiCdResults ?? [];
         // The model's verdict must agree with its own checks.

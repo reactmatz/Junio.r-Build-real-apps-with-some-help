@@ -118,6 +118,9 @@ public class HostException(string message, Exception? inner = null) : Exception(
 /// <summary>The provider is temporarily overloaded (Gemini 503 / Claude 529): worth retrying on a fallback model.</summary>
 public sealed class AiOverloadedException(string message) : HostException(message);
 
+/// <summary>Per-minute rate limit (429): worth waiting and retrying the same model.</summary>
+public sealed class AiRateLimitedException(string message) : HostException(message);
+
 public static class Json
 {
     public static readonly JsonSerializerOptions Options = Create();

@@ -1,4 +1,4 @@
-import { ArrowRight, Check, Circle, FolderGit2, GitBranch, KeyRound, Loader2, Sparkles, Trash2 } from "lucide-react";
+import { ArrowRight, Check, Circle, FolderGit2, GitBranch, Hourglass, KeyRound, Loader2, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, errorText } from "../lib/api";
 import { isDesktop } from "../lib/bridge";
@@ -6,14 +6,27 @@ import { useEvent } from "../lib/hooks";
 import type { JobProgress, ProjectSummary, RepositoryAnalysis, Settings } from "../lib/types";
 import { Badge, Button, Card, Progress, SectionLabel } from "../components/ui";
 
-const SHORT = ["Metadata", "File tree", "Key files", "Storyboard & tasks", "Finalizing"];
-const STEPS = ["Reading repository metadata", "Extracting file tree", "Reading key files", "Generating pedagogical storyboard & tasks", "Finalizing"];
+// The analysis runs as a chain of small AI requests (outline, then one per milestone), with pauses in between.
+const PHASES = ["Metadata", "File tree", "Key files", "Outline", "Milestones", "Finalizing"];
+function phaseOf(step: string): number | null {
+  if (step.startsWith("Reading repository")) return 0;
+  if (step.startsWith("Extracting")) return 1;
+  if (step.startsWith("Reading key")) return 2;
+  if (step.startsWith("Outline")) return 3;
+  if (step.startsWith("Milestone")) return 4;
+  if (step.startsWith("Finalizing")) return 5;
+  return null; // waits ("Model busy — retrying in 25s") keep the current phase
+}
+const isWait = (s: string) => /busy|retrying|Pausing|switching|Rate limit/i.test(s);
 
 /** Screen 1 — Project Import & Repository Analysis Hub. */
 export function ImportHub({ settings, onOpen, onSettings }: { settings: Settings | null; onOpen: (id: string) => void; onSettings: () => void }) {
   const [url, setUrl] = useState("");
   const [running, setRunning] = useState(false);
-  const [step, setStep] = useState(-1);
+  const [step, setStep] = useState(-1); // phase index
+  const [label, setLabel] = useState("Starting");
+  const [frac, setFrac] = useState(0);
+  const [mile, setMile] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [result, setResult] = useState<RepositoryAnalysis | null>(null);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
@@ -24,9 +37,13 @@ export function ImportHub({ settings, onOpen, onSettings }: { settings: Settings
   useEvent<JobProgress>(
     "job",
     (j) => {
-      if (!running || !j.title.startsWith("Analyzing")) return;
-      const i = STEPS.indexOf(j.step);
-      if (i >= 0) setStep(i);
+      if (!running || !j.title.startsWith("Analyzing") || j.state !== "running") return;
+      setLabel(j.step);
+      if (j.total > 0) setFrac(j.done / j.total);
+      const i = phaseOf(j.step);
+      if (i !== null) setStep(i);
+      const m = /^Milestone (\d+\/\d+)/.exec(j.step);
+      if (m) setMile(m[1]);
     },
     [running],
   );
@@ -36,9 +53,13 @@ export function ImportHub({ settings, onOpen, onSettings }: { settings: Settings
     setResult(null);
     setRunning(true);
     setStep(0);
+    setLabel("Starting");
+    setFrac(0);
+    setMile("");
     try {
       setResult(await api.analyzeRepository(url.trim()));
-      setStep(STEPS.length);
+      setStep(PHASES.length);
+      setFrac(1);
     } catch (e) {
       setErr(errorText(e));
       setStep(-1);
@@ -49,7 +70,8 @@ export function ImportHub({ settings, onOpen, onSettings }: { settings: Settings
 
   const claude = settings?.provider === "claude";
   const noKey = settings !== null && !(claude ? settings.hasAnthropicKey : settings.hasGeminiKey);
-  const pct = Math.round((Math.max(step, 0) / STEPS.length) * 100);
+  const pct = Math.round(frac * 100);
+  const waiting = running && isWait(label);
   const tasks = result?.milestones.flatMap((m) => m.tasks) ?? [];
   const hours = Math.max(1, Math.round(tasks.reduce((s, t) => s + t.estimatedMinutes, 0) / 60));
 
@@ -94,14 +116,20 @@ export function ImportHub({ settings, onOpen, onSettings }: { settings: Settings
             {(running || result) && (
               <div className="flex flex-col gap-3 border-t border-line px-4 pt-3 pb-4 text-left">
                 <div className="flex items-center gap-2 text-[13px]">
-                  {result ? <Check size={15} className="text-green" /> : <Loader2 size={15} className="animate-spin text-violet-soft" />}
-                  <span className="font-semibold">{result ? "Analysis complete" : (STEPS[step] ?? "Starting")}</span>
+                  {result ? (
+                    <Check size={15} className="text-green" />
+                  ) : waiting ? (
+                    <Hourglass size={15} className="text-amber" />
+                  ) : (
+                    <Loader2 size={15} className="animate-spin text-violet-soft" />
+                  )}
+                  <span className={`font-semibold ${waiting ? "text-amber" : ""}`}>{result ? "Analysis complete" : label}</span>
                   <span className="flex-1 truncate font-mono text-[11px] text-muted">· {url.replace(/^https?:\/\/(www\.)?github\.com\//, "")}</span>
                   <span className="font-mono text-xs font-bold text-violet-soft">{pct}%</span>
                 </div>
-                <Progress value={Math.max(step, 0) / STEPS.length} />
-                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-5">
-                  {STEPS.map((s, i) => {
+                <Progress value={frac} />
+                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-6">
+                  {PHASES.map((s, i) => {
                     const state = i < step ? "done" : i === step ? "running" : "pending";
                     return (
                       <div
@@ -115,7 +143,10 @@ export function ImportHub({ settings, onOpen, onSettings }: { settings: Settings
                         ) : (
                           <Circle size={13} className="shrink-0" />
                         )}
-                        <span>{SHORT[i]}</span>
+                        <span>
+                          {s}
+                          {i === 4 && mile ? ` ${mile}` : ""}
+                        </span>
                       </div>
                     );
                   })}
@@ -128,7 +159,7 @@ export function ImportHub({ settings, onOpen, onSettings }: { settings: Settings
               <KeyRound size={13} /> Add your {claude ? "Anthropic" : "Gemini"} API key to start{!isDesktop && " (on the PC)"}
             </button>
           ) : (
-            <p className="text-xs text-muted">Public & private repos · Read-only GitHub access · ~1–2 min analysis</p>
+            <p className="text-xs text-muted">Public & private repos · Read-only GitHub access · ~2–4 min analysis</p>
           )}
           {err && <p className="text-sm text-red">{err}</p>}
         </div>

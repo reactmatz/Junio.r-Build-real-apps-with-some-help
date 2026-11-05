@@ -56,13 +56,11 @@ public sealed class GeminiClient(HttpClient http)
             using var res = await http.SendAsync(req, ct);
             var text = await res.Content.ReadAsStringAsync(ct);
 
-            // 429 (quota) and 503 (overloaded) are usually transient: back off and retry twice.
-            if ((res.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable) && attempt < 3)
-            {
-                await Task.Delay(TimeSpan.FromSeconds(4 * attempt), ct);
-                continue;
-            }
-            if (res.StatusCode == HttpStatusCode.ServiceUnavailable) throw new AiOverloadedException(ErrorMessage(res.StatusCode, text, model));
+            // Waiting/backoff for 503 and 429 is AiClient's job (it paces every request and reports the wait).
+            if (res.StatusCode is HttpStatusCode.ServiceUnavailable or HttpStatusCode.InternalServerError)
+                throw new AiOverloadedException(ErrorMessage(HttpStatusCode.ServiceUnavailable, text, model));
+            if (res.StatusCode == HttpStatusCode.TooManyRequests && !text.Contains("PerDay", StringComparison.OrdinalIgnoreCase))
+                throw new AiRateLimitedException(ErrorMessage(res.StatusCode, text, model));
             if (!res.IsSuccessStatusCode) throw new HostException(ErrorMessage(res.StatusCode, text, model));
 
             var root = JsonNode.Parse(text);
@@ -97,6 +95,8 @@ public sealed class GeminiClient(HttpClient http)
             HttpStatusCode.BadRequest when msg.Contains("API key", StringComparison.OrdinalIgnoreCase) => "Your Gemini API key is invalid. Check it in Settings.",
             HttpStatusCode.Forbidden => "Your Gemini API key doesn't have access to this model or project.",
             HttpStatusCode.NotFound => $"The model \"{model}\" doesn't exist or was retired. Pick another one in Settings.",
+            HttpStatusCode.TooManyRequests when body.Contains("PerDay", StringComparison.OrdinalIgnoreCase) =>
+                "Today's free Gemini quota for this model is used up. Pick another Gemini model or switch to Claude in Settings.",
             HttpStatusCode.TooManyRequests => "Gemini free quota exceeded. Wait a minute, pick a Flash-Lite model, or switch to Claude in Settings.",
             HttpStatusCode.ServiceUnavailable => $"Gemini ({model}) is overloaded right now. Try again in a minute or switch model/provider in Settings.",
             _ => $"Gemini error ({(int)code}): {msg}",
