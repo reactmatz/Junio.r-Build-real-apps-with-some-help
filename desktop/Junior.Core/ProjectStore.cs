@@ -30,8 +30,36 @@ public sealed class ProjectStore(string dataDir)
         Save(a);
         var readme = Path.Combine(WorkspaceDir(a.Id), "README.md");
         if (!File.Exists(readme))
-            File.WriteAllText(readme, $"# {a.Name} — rebuild\n\nRebuilding [{a.Owner}/{a.Name}]({a.RepoUrl}) step by step with Junio.r.\n");
+            File.WriteAllText(readme, a.RepoUrl.Length == 0
+                ? $"# {a.Name}\n\nFree-form Junio.r workspace.\n"
+                : $"# {a.Name} — rebuild\n\nRebuilding [{a.Owner}/{a.Name}]({a.RepoUrl}) step by step with Junio.r.\n");
         return a;
+    }
+
+    /// <summary>A free-form workspace without a storyboard (editor + terminal + mentor). Reused if it already exists.</summary>
+    public RepositoryAnalysis CreateBlank(string? name)
+    {
+        var clean = string.Join("-", (string.IsNullOrWhiteSpace(name) ? "playground" : name.Trim().ToLowerInvariant())
+            .Split(Path.GetInvalidFileNameChars().Concat([' ', '/', '\\', '.']).ToArray(), StringSplitOptions.RemoveEmptyEntries));
+        if (clean.Length == 0) clean = "playground";
+        var id = $"local-{clean}";
+        try { return Get(id); } catch (HostException) { }
+        return Create(new RepositoryAnalysis
+        {
+            Id = id,
+            RepoUrl = "",
+            Owner = "local",
+            Name = clean,
+            DefaultBranch = "main",
+            Summary = "Free-form workspace (no storyboard).",
+            Stack = [],
+            Architecture = [],
+            Milestones = [],
+            FileCount = 0,
+            FileTree = "",
+            Model = "",
+            CreatedAt = DateTimeOffset.UtcNow,
+        });
     }
 
     public void Save(RepositoryAnalysis a)

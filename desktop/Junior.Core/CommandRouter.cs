@@ -119,6 +119,13 @@ public sealed class CommandRouter : IDisposable
                 EmitSync();
                 return analysis;
             }
+            case "create_blank_project":
+            {
+                var blank = _projects.CreateBlank(OptArg<string>(args, "name"));
+                _config.Update(c => c with { LastProjectId = blank.Id });
+                EmitSync();
+                return blank;
+            }
             case "list_projects":
                 return _projects.List();
             case "get_project":

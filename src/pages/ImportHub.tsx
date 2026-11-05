@@ -20,7 +20,17 @@ function phaseOf(step: string): number | null {
 const isWait = (s: string) => /busy|retrying|Pausing|switching|Rate limit/i.test(s);
 
 /** Screen 1 — Project Import & Repository Analysis Hub. */
-export function ImportHub({ settings, onOpen, onSettings }: { settings: Settings | null; onOpen: (id: string) => void; onSettings: () => void }) {
+export function ImportHub({
+  settings,
+  onOpen,
+  onSettings,
+  onWorkspace,
+}: {
+  settings: Settings | null;
+  onOpen: (id: string) => void;
+  onSettings: () => void;
+  onWorkspace: () => void;
+}) {
   const [url, setUrl] = useState("");
   const [running, setRunning] = useState(false);
   const [step, setStep] = useState(-1); // phase index
@@ -155,11 +165,21 @@ export function ImportHub({ settings, onOpen, onSettings }: { settings: Settings
             )}
           </div>
           {noKey ? (
-            <button onClick={onSettings} className="flex items-center gap-1.5 text-xs text-amber hover:underline">
-              <KeyRound size={13} /> Add your {claude ? "Anthropic" : "Gemini"} API key to start{!isDesktop && " (on the PC)"}
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs">
+              <button onClick={onSettings} className="flex items-center gap-1.5 text-amber hover:underline">
+                <KeyRound size={13} /> Add your {claude ? "Anthropic" : "Gemini"} API key to analyze{!isDesktop && " (on the PC)"}
+              </button>
+              <button type="button" onClick={onWorkspace} className="text-violet-soft hover:underline">
+                or open the editor without AI →
+              </button>
+            </div>
           ) : (
-            <p className="text-xs text-muted">Public & private repos · Read-only GitHub access · ~2–4 min analysis</p>
+            <p className="text-xs text-muted">
+              Public & private repos · Read-only GitHub access · ~2–4 min analysis ·{" "}
+              <button type="button" onClick={onWorkspace} className="text-violet-soft hover:underline">
+                or skip and open the editor →
+              </button>
+            </p>
           )}
           {err && <p className="text-sm text-red">{err}</p>}
         </div>
@@ -234,7 +254,7 @@ export function ImportHub({ settings, onOpen, onSettings }: { settings: Settings
                       </span>
                     </div>
                     <div className="truncate font-mono text-[11px] text-muted">
-                      {p.owner}/{p.name}
+                      {p.owner === "local" ? "Free workspace · no storyboard" : `${p.owner}/${p.name}`}
                     </div>
                     <Progress value={p.totalTasks ? p.doneTasks / p.totalTasks : 0} />
                   </button>

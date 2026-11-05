@@ -31,6 +31,7 @@ export const api = {
 
   // Module A
   analyzeRepository: (repoUrl: string) => invoke<RepositoryAnalysis>("analyze_repository", { repoUrl }),
+  createBlankProject: (name?: string) => invoke<RepositoryAnalysis>("create_blank_project", { name }),
   listProjects: () => invoke<ProjectSummary[]>("list_projects"),
   getProject: (id: string) => invoke<RepositoryAnalysis>("get_project", { id }),
   lastProject: () => invoke<string | null>("last_project"),

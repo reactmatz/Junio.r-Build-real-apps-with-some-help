@@ -1,4 +1,4 @@
-import { ArrowLeft, Globe, Loader2, Settings as SettingsIcon } from "lucide-react";
+import { Code2, Globe, Home, Loader2, Settings as SettingsIcon } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { CompanionModal } from "./components/CompanionModal";
 import { JobBar } from "./components/JobBar";
@@ -28,6 +28,7 @@ function Shell() {
   useWindowDrag();
   const [settings, setSettings] = useState<Settings | null>(null);
   const [projectId, setProjectId] = useState<string | null>(null);
+  const [view, setView] = useState<"home" | "workspace">("home");
   const [restored, setRestored] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showCompanion, setShowCompanion] = useState(false);
@@ -38,7 +39,12 @@ function Shell() {
     void loadSettings();
     api
       .lastProject()
-      .then((id) => id && setProjectId(id))
+      .then((id) => {
+        if (id) {
+          setProjectId(id);
+          setView("workspace");
+        }
+      })
       .catch(() => {})
       .finally(() => setRestored(true));
   }, [loadSettings]);
@@ -50,6 +56,20 @@ function Shell() {
     return () => clearTimeout(t);
   }, [toast]);
 
+  const openProject = (id: string) => {
+    setProjectId(id);
+    setView("workspace");
+  };
+  // The editor is always reachable: without a project it opens a free-form playground workspace.
+  const openWorkspace = async () => {
+    if (projectId) return setView("workspace");
+    try {
+      openProject((await api.createBlankProject()).id);
+    } catch (e) {
+      setToast(errorText(e));
+    }
+  };
+
   const openInBrowser = async () => {
     try {
       await api.openInBrowser();
@@ -58,16 +78,25 @@ function Shell() {
     }
   };
 
+  const navBtn = (id: "home" | "workspace", label: string, Icon: typeof Home, onClick: () => void) => (
+    <button
+      onClick={onClick}
+      className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[12.5px] font-medium transition ${view === id ? "bg-elevated text-fg" : "text-muted hover:text-fg2"}`}
+    >
+      <Icon size={14} />
+      {label}
+    </button>
+  );
+
   const header = (center: React.ReactNode = null, right: React.ReactNode = null) => (
     <header data-drag className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-panel pr-2 pl-4">
-      {projectId && (
-        <button onClick={() => setProjectId(null)} title="Back to projects" className="text-muted hover:text-fg">
-          <ArrowLeft size={16} />
-        </button>
-      )}
-      <button onClick={() => setProjectId(null)} className="shrink-0" aria-label="Home">
+      <button onClick={() => setView("home")} className="shrink-0" aria-label="Home">
         <Wordmark height={20} />
       </button>
+      <nav className="flex shrink-0 items-center gap-0.5 rounded-lg border border-line bg-canvas p-0.5">
+        {navBtn("home", "Projects", Home, () => setView("home"))}
+        {navBtn("workspace", "Workspace", Code2, () => void openWorkspace())}
+      </nav>
       <div className="flex min-w-0 flex-1 items-center justify-center">{center}</div>
       {right}
       {isDesktop && (
@@ -95,16 +124,22 @@ function Shell() {
           {header()}
           {spinner}
         </>
-      ) : projectId ? (
-        <Suspense fallback={<>{header()}{spinner}</>}>
-          <Workspace key={projectId} projectId={projectId} onCompanion={() => setShowCompanion(true)} header={header} />
-        </Suspense>
       ) : (
         <>
-          {header()}
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            <ImportHub settings={settings} onOpen={setProjectId} onSettings={() => setShowSettings(true)} />
+          {/* Both views stay mounted: an analysis keeps running (and keeps its progress) while you code, and vice versa. */}
+          <div className={view === "home" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
+            {header()}
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <ImportHub settings={settings} onOpen={openProject} onSettings={() => setShowSettings(true)} onWorkspace={() => void openWorkspace()} />
+            </div>
           </div>
+          {projectId && (
+            <div className={view === "workspace" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
+              <Suspense fallback={<>{header()}{spinner}</>}>
+                <Workspace key={projectId} projectId={projectId} onCompanion={() => setShowCompanion(true)} onHome={() => setView("home")} header={header} />
+              </Suspense>
+            </div>
+          )}
         </>
       )}
 

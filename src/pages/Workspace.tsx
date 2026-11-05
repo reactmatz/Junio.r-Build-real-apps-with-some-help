@@ -1,5 +1,5 @@
 import Editor, { type OnMount } from "@monaco-editor/react";
-import { ChevronRight, Circle, Code2, GitBranch, GitPullRequest, Loader2, Play, Smartphone, X } from "lucide-react";
+import { ChevronRight, Circle, Code2, GitBranch, GitPullRequest, Layers, Loader2, Play, Smartphone, Sparkles, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Explorer } from "../components/workspace/Explorer";
 import { PrPanel } from "../components/workspace/PrPanel";
@@ -17,7 +17,17 @@ type Tab = { path: string; value: string; saved: string };
 const flatten = (n: FileNode | null): string[] => (!n ? [] : n.isDir ? (n.children ?? []).flatMap(flatten) : [n.path]);
 
 /** Screen 2 — the guided workspace: storyboard, explorer, Monaco editor, terminal and the PR panel. */
-export default function Workspace({ projectId, onCompanion, header }: { projectId: string; onCompanion: () => void; header: (center: React.ReactNode, right: React.ReactNode) => React.ReactNode }) {
+export default function Workspace({
+  projectId,
+  onCompanion,
+  onHome,
+  header,
+}: {
+  projectId: string;
+  onCompanion: () => void;
+  onHome: () => void;
+  header: (center: React.ReactNode, right: React.ReactNode) => React.ReactNode;
+}) {
   const [project, setProject] = useState<RepositoryAnalysis | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [tree, setTree] = useState<FileNode | null>(null);
@@ -162,7 +172,7 @@ export default function Workspace({ projectId, onCompanion, header }: { projectI
 
   const run = (cmd: string) => api.runCommand(projectId, cmd).catch((e) => setErr(errorText(e)));
 
-  if (!project || !selected)
+  if (!project)
     return (
       <>
         {header(null, null)}
@@ -177,12 +187,18 @@ export default function Workspace({ projectId, onCompanion, header }: { projectI
       {header(
         <div className="flex min-w-0 items-center gap-2.5">
           <span className="truncate text-[13px] font-semibold">{project.name}</span>
-          <ChevronRight size={14} className="shrink-0 text-muted" />
-          <span className="hidden truncate text-[13px] text-fg2 lg:inline">{milestone?.title}</span>
-          <Badge tone="violet">
-            Step {stepIndex}/{all.length}
-          </Badge>
-          <Progress value={all.length ? done / all.length : 0} className="hidden w-20 xl:block" />
+          {selected ? (
+            <>
+              <ChevronRight size={14} className="shrink-0 text-muted" />
+              <span className="hidden truncate text-[13px] text-fg2 lg:inline">{milestone?.title}</span>
+              <Badge tone="violet">
+                Step {stepIndex}/{all.length}
+              </Badge>
+              <Progress value={all.length ? done / all.length : 0} className="hidden w-20 xl:block" />
+            </>
+          ) : (
+            <Badge>Free workspace</Badge>
+          )}
         </div>,
         <>
           <span className="hidden items-center gap-1.5 rounded-md border border-line bg-elevated px-2 py-1 font-mono text-[11.5px] text-fg2 xl:flex">
@@ -199,24 +215,42 @@ export default function Workspace({ projectId, onCompanion, header }: { projectI
               Run tests
             </Button>
           )}
-          <Button size="sm" variant="primary" icon={GitPullRequest} loading={reviewing} onClick={submit}>
-            Submit PR for Review
-          </Button>
+          {selected && (
+            <Button size="sm" variant="primary" icon={GitPullRequest} loading={reviewing} onClick={submit}>
+              Submit PR for Review
+            </Button>
+          )}
         </>,
       )}
 
       <div className="flex min-h-0 flex-1">
         <aside className="w-[330px] shrink-0 border-r border-line bg-panel">
-          <Storyboard
-            key={project.id}
-            project={project}
-            selected={selected}
-            onSelect={(t) => setSelectedId(t.id)}
-            onProject={setProject}
-            onOpenFile={(p, c) => void open(p, c)}
-            onRun={run}
-            existing={existing}
-          />
+          {selected ? (
+            <Storyboard
+              key={project.id}
+              project={project}
+              selected={selected}
+              onSelect={(t) => setSelectedId(t.id)}
+              onProject={setProject}
+              onOpenFile={(p, c) => void open(p, c)}
+              onRun={run}
+              existing={existing}
+            />
+          ) : (
+            <div className="flex flex-col gap-4 p-5">
+              <div className="flex items-center gap-2">
+                <Layers size={16} className="text-violet-soft" />
+                <span className="text-sm font-semibold">No storyboard yet</span>
+              </div>
+              <p className="text-[13px] leading-relaxed text-fg2">
+                This is a free workspace: write code, create files and run commands in the terminal. Analyze a GitHub repository to get a guided, step-by-step course with Pull
+                Request reviews.
+              </p>
+              <Button variant="primary" size="sm" icon={Sparkles} onClick={onHome}>
+                Analyze a repository
+              </Button>
+            </div>
+          )}
         </aside>
         <aside className="w-[220px] shrink-0 border-r border-line bg-panel">
           <Explorer
@@ -277,7 +311,7 @@ export default function Workspace({ projectId, onCompanion, header }: { projectI
           ) : (
             <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-fg2">
               <Code2 size={28} className="text-muted" />
-              <div className="text-sm">Open a file from the explorer, or create the first file of this task.</div>
+              <div className="text-sm">{selected ? "Open a file from the explorer, or create the first file of this task." : "Open a file from the explorer, or create a new one."}</div>
               {ghosts[0] && (
                 <Button variant="primary" size="sm" onClick={() => void open(ghosts[0], true)}>
                   Create {ghosts[0]}
@@ -300,7 +334,7 @@ export default function Workspace({ projectId, onCompanion, header }: { projectI
           <aside className="w-[380px] shrink-0 border-l border-line bg-panel shadow-[-12px_0_32px] shadow-canvas/60">
             <PrPanel
               reviews={reviews}
-              selected={reviewing ? (reviews.find((r) => r.taskId === selected.id && r.id === review?.id) ?? null) : review}
+              selected={reviewing ? (reviews.find((r) => r.taskId === selected?.id && r.id === review?.id) ?? null) : review}
               onSelect={setReview}
               branch={branch}
               reviewing={reviewing}
