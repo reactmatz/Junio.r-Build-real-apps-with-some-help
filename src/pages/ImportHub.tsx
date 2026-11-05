@@ -1,5 +1,5 @@
-import { ArrowRight, Check, Circle, FolderGit2, GitBranch, Hourglass, KeyRound, Loader2, Sparkles, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ArrowRight, Check, Circle, FolderGit2, FileUp, GitBranch, Hourglass, KeyRound, Loader2, Sparkles, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "../lib/api";
 import { isDesktop } from "../lib/bridge";
 import { useEvent } from "../lib/hooks";
@@ -78,6 +78,20 @@ export function ImportHub({
     }
   };
 
+  const fileInput = useRef<HTMLInputElement>(null);
+  const importFile = async (file: File | undefined) => {
+    if (!file) return;
+    setErr(null);
+    try {
+      setResult(await api.importStoryboard(await file.text()));
+      setStep(-1);
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      if (fileInput.current) fileInput.current.value = "";
+    }
+  };
+
   const claude = settings?.provider === "claude";
   const noKey = settings !== null && !(claude ? settings.hasAnthropicKey : settings.hasGeminiKey);
   const pct = Math.round(frac * 100);
@@ -123,7 +137,7 @@ export function ImportHub({
                 Analyze repository
               </Button>
             </form>
-            {(running || result) && (
+            {(running || (result && result.model !== "imported")) && (
               <div className="flex flex-col gap-3 border-t border-line px-4 pt-3 pb-4 text-left">
                 <div className="flex items-center gap-2 text-[13px]">
                   {result ? (
@@ -181,6 +195,16 @@ export function ImportHub({
               </button>
             </p>
           )}
+          <input ref={fileInput} type="file" accept=".json,.txt,.md,application/json" className="hidden" onChange={(e) => void importFile(e.target.files?.[0])} />
+          <button
+            type="button"
+            onClick={() => fileInput.current?.click()}
+            disabled={running}
+            className="flex items-center gap-1.5 rounded-lg border border-line bg-panel px-3 py-1.5 text-xs text-fg2 transition hover:border-violet/40 hover:text-fg disabled:opacity-50"
+            title="Import a storyboard JSON generated elsewhere (e.g. in a Claude chat). No AI quota used."
+          >
+            <FileUp size={13} /> Import storyboard file (.json) — no AI quota used
+          </button>
           {err && <p className="text-sm text-red">{err}</p>}
         </div>
 
@@ -195,7 +219,7 @@ export function ImportHub({
                     {result.owner}/{result.name} · {result.defaultBranch}
                   </div>
                 </div>
-                <Badge tone="green">Analyzed</Badge>
+                <Badge tone="green">{result.model === "imported" ? "Imported" : "Analyzed"}</Badge>
               </div>
               <p className="text-[13px] leading-relaxed text-fg2">{result.summary}</p>
               <div className="flex flex-wrap gap-1.5">

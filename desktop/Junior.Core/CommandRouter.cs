@@ -119,6 +119,13 @@ public sealed class CommandRouter : IDisposable
                 EmitSync();
                 return analysis;
             }
+            case "import_storyboard":
+            {
+                var imported = _projects.Create(StoryboardImport.Parse(Arg<string>(args, "json")));
+                _config.Update(c => c with { LastProjectId = imported.Id });
+                EmitSync();
+                return imported;
+            }
             case "create_blank_project":
             {
                 var blank = _projects.CreateBlank(OptArg<string>(args, "name"));

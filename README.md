@@ -25,6 +25,11 @@ Prompts and repository context are trimmed to stay light on free quotas (~12k in
 and an overloaded model (503/529) is retried once on a lighter one. A GitHub token (`GITHUB_TOKEN`) is optional — needed only for private repos
 or to avoid GitHub's 60 requests/hour anonymous limit.
 
+### Import a storyboard instead of analyzing
+
+Generate the storyboard in any chat (e.g. Claude) and use **Import storyboard file** on the home screen —
+no AI quota spent on the analysis. Format and a ready prompt: [docs/storyboard-format.md](docs/storyboard-format.md).
+
 ### Open in browser
 
 The globe icon in the title bar opens the same app in your default browser (one-time login link to
