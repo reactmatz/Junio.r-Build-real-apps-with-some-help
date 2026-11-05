@@ -1,0 +1,15 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.env
+*.local
+bin/
+obj/
+publish/
+*.user
+.vs/
+release/

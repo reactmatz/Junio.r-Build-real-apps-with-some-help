@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Junior.Core/Junior.Core.csproj" />
+  <Project Path="Junior.Desktop/Junior.Desktop.csproj" />
+</Solution>

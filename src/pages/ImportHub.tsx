@@ -1,0 +1,216 @@
+import { ArrowRight, Check, Circle, FolderGit2, GitBranch, KeyRound, Loader2, Sparkles, Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { api, errorText } from "../lib/api";
+import { isDesktop } from "../lib/bridge";
+import { useEvent } from "../lib/hooks";
+import type { JobProgress, ProjectSummary, RepositoryAnalysis, Settings } from "../lib/types";
+import { Badge, Button, Card, Progress, SectionLabel } from "../components/ui";
+
+const STEPS = ["Reading repository metadata", "Extracting file tree", "Reading key files", "Generating pedagogical storyboard & tasks", "Finalizing"];
+
+/** Screen 1 — Project Import & Repository Analysis Hub. */
+export function ImportHub({ settings, onOpen, onSettings }: { settings: Settings | null; onOpen: (id: string) => void; onSettings: () => void }) {
+  const [url, setUrl] = useState("");
+  const [running, setRunning] = useState(false);
+  const [step, setStep] = useState(-1);
+  const [err, setErr] = useState<string | null>(null);
+  const [result, setResult] = useState<RepositoryAnalysis | null>(null);
+  const [projects, setProjects] = useState<ProjectSummary[]>([]);
+
+  useEffect(() => {
+    api.listProjects().then(setProjects, () => {});
+  }, [result]);
+  useEvent<JobProgress>("job", (j) => {
+    if (!running || !j.title.startsWith("Analyzing")) return;
+    const i = STEPS.indexOf(j.step);
+    if (i >= 0) setStep(i);
+  }, [running]);
+
+  const analyze = async () => {
+    setErr(null);
+    setResult(null);
+    setRunning(true);
+    setStep(0);
+    try {
+      setResult(await api.analyzeRepository(url.trim()));
+      setStep(STEPS.length);
+    } catch (e) {
+      setErr(errorText(e));
+      setStep(-1);
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const noKey = settings !== null && !settings.hasGeminiKey;
+  const tasks = result?.milestones.flatMap((m) => m.tasks) ?? [];
+  const hours = Math.max(1, Math.round(tasks.reduce((s, t) => s + t.estimatedMinutes, 0) / 60));
+
+  return (
+    <div className="h-full overflow-y-auto">
+      <div className="mx-auto flex max-w-[1100px] flex-col items-center gap-10 px-4 py-10 md:px-12 md:py-14">
+        {/* hero */}
+        <div className="flex w-full max-w-[800px] flex-col items-center gap-4 text-center">
+          <Badge tone="violet">✦ AI-powered reverse engineering</Badge>
+          <h1 className="text-[30px] leading-[1.15] font-bold tracking-[-0.8px] md:text-[44px]">
+            Import any repo.
+            <br />
+            Rebuild it like a senior.
+          </h1>
+          <p className="max-w-[640px] text-[15px] leading-relaxed text-fg2 md:text-base">
+            Paste a GitHub repository. Junio.r maps its architecture, turns it into a step-by-step storyboard, and runs you through Pull Requests and CI/CD like a real team.
+          </p>
+          <form
+            className="mt-2 flex w-full flex-col gap-2 rounded-xl border border-line bg-panel p-2 shadow-[0_12px_40px_-12px] shadow-violet/20 md:flex-row md:items-center"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!running && url.trim()) void analyze();
+            }}
+          >
+            <label className="flex flex-1 items-center gap-2.5 px-3 py-2">
+              <GitBranch size={18} className="shrink-0 text-fg2" />
+              <input
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                placeholder="https://github.com/owner/repository"
+                className="w-full bg-transparent font-mono text-sm outline-none placeholder:text-muted"
+                spellCheck={false}
+                autoFocus
+              />
+            </label>
+            <Button variant="primary" icon={Sparkles} loading={running} disabled={!url.trim() || noKey} type="submit">
+              Analyze repository
+            </Button>
+          </form>
+          {noKey ? (
+            <button onClick={onSettings} className="flex items-center gap-1.5 text-xs text-amber hover:underline">
+              <KeyRound size={13} /> Add your Gemini API key to start{!isDesktop && " (on the PC)"}
+            </button>
+          ) : (
+            <p className="text-xs text-muted">Public & private repos · Read-only GitHub access · ~1–2 min analysis</p>
+          )}
+          {err && <p className="text-sm text-red">{err}</p>}
+        </div>
+
+        {/* analysis + overview */}
+        {(running || result) && (
+          <div className="grid w-full gap-5 md:grid-cols-2">
+            <Card className="flex flex-col gap-4 p-5">
+              <div className="flex items-center gap-3">
+                <div className="rounded-lg bg-violet/14 p-2">
+                  <Sparkles size={16} className="text-violet-soft" />
+                </div>
+                <div className="flex-1">
+                  <div className="text-sm font-semibold">{result ? "Analysis complete" : "AI is analyzing the repository"}</div>
+                  <div className="font-mono text-[11px] text-muted">{url.replace(/^https?:\/\/(www\.)?github\.com\//, "")}</div>
+                </div>
+                <span className="font-mono text-[13px] font-bold text-violet-soft">{Math.round((Math.max(step, 0) / STEPS.length) * 100)}%</span>
+              </div>
+              <Progress value={Math.max(step, 0) / STEPS.length} />
+              <div className="flex flex-col gap-1">
+                {STEPS.map((s, i) => {
+                  const state = i < step ? "done" : i === step ? "running" : "pending";
+                  return (
+                    <div key={s} className={`flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-[13px] ${state === "running" ? "border border-violet/30 bg-violet/8" : ""}`}>
+                      {state === "done" ? <Check size={15} className="text-green" /> : state === "running" ? <Loader2 size={15} className="animate-spin text-violet-soft" /> : <Circle size={15} className="text-muted" />}
+                      <span className={`flex-1 ${state === "pending" ? "text-muted" : ""}`}>{s}</span>
+                      {i === 3 && result && <span className="font-mono text-[11px] text-muted">{tasks.length} steps found</span>}
+                      {i === 1 && result && <span className="font-mono text-[11px] text-muted">{result.fileCount} files</span>}
+                    </div>
+                  );
+                })}
+              </div>
+            </Card>
+
+            {result && (
+              <Card className="flex flex-col gap-4 p-5">
+                <div className="flex items-start gap-3">
+                  <div className="flex-1">
+                    <div className="text-lg font-bold">{result.name}</div>
+                    <div className="font-mono text-[11px] text-muted">
+                      {result.owner}/{result.name} · {result.defaultBranch}
+                    </div>
+                  </div>
+                  <Badge tone="green">Analyzed</Badge>
+                </div>
+                <p className="text-[13px] leading-relaxed text-fg2">{result.summary}</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {result.stack.map((s, i) => (
+                    <Badge key={s} tone={(["violet", "green", "amber", "neutral"] as const)[i % 4]}>
+                      {s}
+                    </Badge>
+                  ))}
+                </div>
+                <div className="flex flex-col gap-2">
+                  <SectionLabel>Architecture</SectionLabel>
+                  <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-canvas p-3">
+                    {result.architecture.slice(0, 5).map((l, i) => (
+                      <div key={l.name} className="flex items-center gap-2">
+                        {i > 0 && <ArrowRight size={13} className="text-muted" />}
+                        <div className="rounded-lg border border-violet/30 bg-violet/8 px-2.5 py-1.5" title={l.responsibility}>
+                          <div className="text-[11px] font-semibold">{l.name}</div>
+                          <div className="font-mono text-[10px] text-muted">{l.technology}</div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    [tasks.length, "steps"],
+                    [result.milestones.length, "milestones"],
+                    [`~${hours}h`, "to rebuild"],
+                  ].map(([n, l]) => (
+                    <div key={l} className="rounded-lg bg-elevated px-3 py-2.5">
+                      <div className="font-mono text-base font-bold">{n}</div>
+                      <div className="text-[11px] text-muted">{l}</div>
+                    </div>
+                  ))}
+                </div>
+                <Button variant="primary" size="lg" icon={ArrowRight} onClick={() => onOpen(result.id)}>
+                  Start Rebuilding This Project
+                </Button>
+              </Card>
+            )}
+          </div>
+        )}
+
+        {/* projects */}
+        {projects.length > 0 && (
+          <div className="flex w-full flex-col gap-3">
+            <SectionLabel>Your projects</SectionLabel>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {projects.map((p) => (
+                <Card key={p.id} className="group flex flex-col gap-3 p-4 transition hover:border-violet/40">
+                  <button className="flex flex-col gap-3 text-left" onClick={() => onOpen(p.id)}>
+                    <div className="flex items-center gap-2">
+                      <FolderGit2 size={16} className="text-violet-soft" />
+                      <span className="flex-1 truncate font-semibold">{p.name}</span>
+                      <span className="font-mono text-[11px] text-muted">
+                        {p.doneTasks}/{p.totalTasks}
+                      </span>
+                    </div>
+                    <div className="truncate font-mono text-[11px] text-muted">{p.owner}/{p.name}</div>
+                    <Progress value={p.totalTasks ? p.doneTasks / p.totalTasks : 0} />
+                  </button>
+                  {isDesktop && (
+                    <button
+                      className="flex items-center gap-1 self-end text-[11px] text-muted opacity-0 transition group-hover:opacity-100 hover:text-red"
+                      onClick={async () => {
+                        if (!confirm(`Delete ${p.name} and its workspace?`)) return;
+                        await api.deleteProject(p.id);
+                        setProjects(await api.listProjects());
+                      }}
+                    >
+                      <Trash2 size={12} /> Delete
+                    </button>
+                  )}
+                </Card>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

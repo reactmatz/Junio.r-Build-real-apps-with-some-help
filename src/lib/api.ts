@@ -1,0 +1,59 @@
+import { invoke } from "./bridge";
+import type {
+  CompanionInfo,
+  CompanionSyncState,
+  FileNode,
+  ProjectSummary,
+  PullRequestReview,
+  RepositoryAnalysis,
+  Settings,
+  StoryStatus,
+  TerminalLine,
+} from "./types";
+
+/** Typed wrappers around the .NET commands (desktop/Junior.Core/CommandRouter.cs). */
+export const api = {
+  appInfo: () => invoke<{ version: string; dataDir: string | null; machine: string }>("app_info"),
+
+  getSettings: () => invoke<Settings>("get_settings"),
+  saveSettings: (s: { geminiApiKey?: string; githubToken?: string; model?: string; clearGeminiKey?: boolean; clearGitHubToken?: boolean }) =>
+    invoke<Settings>("save_settings", s),
+
+  // Module A
+  analyzeRepository: (repoUrl: string) => invoke<RepositoryAnalysis>("analyze_repository", { repoUrl }),
+  listProjects: () => invoke<ProjectSummary[]>("list_projects"),
+  getProject: (id: string) => invoke<RepositoryAnalysis>("get_project", { id }),
+  lastProject: () => invoke<string | null>("last_project"),
+  deleteProject: (id: string) => invoke<null>("delete_project", { id }),
+  setTaskStatus: (projectId: string, taskId: string, status: StoryStatus) =>
+    invoke<RepositoryAnalysis>("set_task_status", { projectId, taskId, status }),
+
+  // Workspace
+  listFiles: (projectId: string) => invoke<FileNode>("list_files", { projectId }),
+  readFile: (projectId: string, path: string) => invoke<string>("read_file", { projectId, path }),
+  writeFile: (projectId: string, path: string, content: string) => invoke<null>("write_file", { projectId, path, content }),
+  createFolder: (projectId: string, path: string) => invoke<null>("create_folder", { projectId, path }),
+  deletePath: (projectId: string, path: string) => invoke<null>("delete_path", { projectId, path }),
+  revealWorkspace: (projectId: string) => invoke<null>("reveal_workspace", { projectId }),
+
+  // Module B
+  submitPr: (projectId: string, taskId: string) => invoke<PullRequestReview>("submit_pr", { projectId, taskId }),
+  listReviews: (projectId: string) => invoke<PullRequestReview[]>("list_reviews", { projectId }),
+  askMentor: (projectId: string, question: string, taskId?: string) => invoke<string>("ask_mentor", { projectId, question, taskId }),
+
+  // Terminal
+  runCommand: (projectId: string, command: string) => invoke<null>("run_command", { projectId, command }),
+  stopCommand: () => invoke<null>("stop_command"),
+  terminalTail: () => invoke<{ running: boolean; lines: TerminalLine[] }>("terminal_tail"),
+  clearTerminal: () => invoke<null>("clear_terminal"),
+
+  // Module C
+  syncState: () => invoke<CompanionSyncState>("sync_state"),
+  companionInfo: () => invoke<CompanionInfo>("companion_info"),
+  companionSetLan: (lan: boolean) => invoke<CompanionInfo>("companion_set_lan", { lan }),
+  companionNewCode: () => invoke<CompanionInfo>("companion_new_code"),
+  companionRevoke: (id: string) => invoke<CompanionInfo>("companion_revoke", { id }),
+  openInBrowser: () => invoke<string>("open_in_browser"),
+};
+
+export const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));

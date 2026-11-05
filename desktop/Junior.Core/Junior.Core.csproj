@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Platform-agnostic core: Gemini engine, GitHub ingestion, workspace, terminal and the local
+       companion server (browser + phone). No UI, no NuGet dependencies. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Junior.Core</RootNamespace>
+  </PropertyGroup>
+
+  <!-- Kestrel for "Open in browser" and the Wi-Fi companion (shared framework, not a NuGet package) -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,124 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace Junior.Core;
+
+/// <summary>
+/// Minimal Gemini API client (REST, v1beta generateContent) with structured JSON output.
+/// The .NET core has no NuGet dependencies, so it talks to the same endpoint the official SDKs use:
+///   POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent
+///   header x-goog-api-key, generationConfig.responseMimeType = "application/json" + responseSchema.
+/// The equivalent call with the official TypeScript SDK (@google/genai) is in docs/gemini.md.
+/// </summary>
+public sealed class GeminiClient(HttpClient http)
+{
+    private const string Endpoint = "https://generativelanguage.googleapis.com/v1beta/models/";
+
+    /// <summary>
+    /// Sends a prompt and deserializes the model's JSON answer into <typeparamref name="T"/>.
+    /// <paramref name="schema"/> is an OpenAPI-subset schema (types OBJECT/ARRAY/STRING/INTEGER/BOOLEAN) that the model must follow.
+    /// </summary>
+    public async Task<T> GenerateJsonAsync<T>(string apiKey, string model, string systemInstruction, string prompt, JsonObject schema,
+        double temperature = 0.4, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(apiKey))
+            throw new HostException("Add your Gemini API key in Settings (or set GEMINI_API_KEY). Get one at aistudio.google.com/apikey.");
+
+        var body = new JsonObject
+        {
+            ["systemInstruction"] = new JsonObject { ["parts"] = new JsonArray(new JsonObject { ["text"] = systemInstruction }) },
+            ["contents"] = new JsonArray(new JsonObject
+            {
+                ["role"] = "user",
+                ["parts"] = new JsonArray(new JsonObject { ["text"] = prompt }),
+            }),
+            ["generationConfig"] = new JsonObject
+            {
+                ["temperature"] = temperature,
+                ["responseMimeType"] = "application/json",
+                ["responseSchema"] = schema,
+            },
+        };
+
+        for (var attempt = 1; ; attempt++)
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"{Endpoint}{Uri.EscapeDataString(model)}:generateContent")
+            {
+                Content = JsonContent.Create(body),
+            };
+            req.Headers.Add("x-goog-api-key", apiKey);
+            using var res = await http.SendAsync(req, ct);
+            var text = await res.Content.ReadAsStringAsync(ct);
+
+            // 429 (quota) and 503 (overloaded) are usually transient: back off and retry twice.
+            if ((res.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable) && attempt < 3)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(4 * attempt), ct);
+                continue;
+            }
+            if (!res.IsSuccessStatusCode) throw new HostException(ErrorMessage(res.StatusCode, text, model));
+
+            var root = JsonNode.Parse(text);
+            var candidate = root?["candidates"]?[0];
+            var finish = (string?)candidate?["finishReason"];
+            var answer = (string?)candidate?["content"]?["parts"]?[0]?["text"];
+            if (string.IsNullOrWhiteSpace(answer))
+                throw new HostException(finish is "SAFETY" or "RECITATION"
+                    ? $"Gemini declined to answer ({finish}). Try another repository or rephrase."
+                    : "Gemini returned an empty answer. Try again.");
+            if (finish == "MAX_TOKENS")
+                throw new HostException("The answer was cut off (too long). Try a smaller repository or a Pro model.");
+            try
+            {
+                return JsonSerializer.Deserialize<T>(answer, Json.Options) ?? throw new JsonException("null");
+            }
+            catch (JsonException ex)
+            {
+                if (attempt < 2) continue; // structured output is reliable; one retry covers rare glitches
+                throw new HostException("Gemini answered in an unexpected format. Try again.", ex);
+            }
+        }
+    }
+
+    private static string ErrorMessage(HttpStatusCode code, string body, string model)
+    {
+        var msg = (string?)JsonNode.Parse(body)?["error"]?["message"] ?? body;
+        return code switch
+        {
+            HttpStatusCode.BadRequest when msg.Contains("API key", StringComparison.OrdinalIgnoreCase) => "Your Gemini API key is invalid. Check it in Settings.",
+            HttpStatusCode.Forbidden => "Your Gemini API key doesn't have access to this model or project.",
+            HttpStatusCode.NotFound => $"The model \"{model}\" doesn't exist or was retired. Pick another one in Settings.",
+            HttpStatusCode.TooManyRequests => "Gemini quota exceeded. Wait a minute or use a key with a higher limit.",
+            _ => $"Gemini error ({(int)code}): {msg}",
+        };
+    }
+
+    // ---------------------------------------------------------------- schema helpers (OpenAPI subset)
+
+    public static JsonObject Str(string? description = null) => Describe(new JsonObject { ["type"] = "STRING" }, description);
+    public static JsonObject Int(string? description = null) => Describe(new JsonObject { ["type"] = "INTEGER" }, description);
+    public static JsonObject Bool(string? description = null) => Describe(new JsonObject { ["type"] = "BOOLEAN" }, description);
+    public static JsonObject Enum(params string[] values) => new() { ["type"] = "STRING", ["enum"] = new JsonArray([.. values.Select(v => (JsonNode)v)]) };
+    public static JsonObject Arr(JsonObject items, string? description = null) => Describe(new JsonObject { ["type"] = "ARRAY", ["items"] = items }, description);
+
+    public static JsonObject Obj(params (string Name, JsonObject Schema, bool Required)[] props)
+    {
+        var p = new JsonObject();
+        foreach (var (n, s, _) in props) p[n] = s;
+        return new JsonObject
+        {
+            ["type"] = "OBJECT",
+            ["properties"] = p,
+            ["required"] = new JsonArray([.. props.Where(x => x.Required).Select(x => (JsonNode)x.Name)]),
+            ["propertyOrdering"] = new JsonArray([.. props.Select(x => (JsonNode)x.Name)]),
+        };
+    }
+
+    private static JsonObject Describe(JsonObject o, string? d)
+    {
+        if (d is not null) o["description"] = d;
+        return o;
+    }
+}

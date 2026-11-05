@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks> <!-- [LibraryImport] Win32 calls for the borderless window -->
+    <RootNamespace>Junior.Desktop</RootNamespace>
+    <AssemblyName>Junior</AssemblyName>
+    <Product>Junio.r</Product>
+    <!-- Single source of truth: package.json "version" -->
+    <Version>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../../package.json')), '"version":\s*"([^"]+)"').Groups[1].Value)</Version>
+    <ApplicationIcon>Assets\junior.ico</ApplicationIcon>
+    <Company>reactmatz</Company>
+    <Description>Rebuild real apps step by step with an AI mentor</Description>
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
+    <AllowedReferenceRelatedFileExtensions Condition="'$(Configuration)' == 'Release'">.none</AllowedReferenceRelatedFileExtensions>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Junior.Core\Junior.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\junior.ico" />
+  </ItemGroup>
+
+  <!-- React build output (run `npm run build` first), served from https://junior.app/ and by the companion server -->
+  <ItemGroup>
+    <Content Include="..\..\dist\**\*" LinkBase="wwwroot" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
