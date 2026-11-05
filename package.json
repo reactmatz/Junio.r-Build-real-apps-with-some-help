@@ -31,5 +31,8 @@
     "tailwindcss": "^4.3.4",
     "typescript": "^5.9.3",
     "vite": "^7.3.7"
+  },
+  "overrides": {
+    "dompurify": "^3.4.17"
   }
 }
