@@ -1,4 +1,4 @@
-import { ArrowRight, Check, Circle, FolderGit2, FileUp, GitBranch, Hourglass, KeyRound, Loader2, Sparkles, Trash2 } from "lucide-react";
+import { ArrowRight, Check, Circle, FolderGit2, FileUp, GitBranch, Hourglass, KeyRound, Loader2, Sparkles, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "../lib/api";
 import { isDesktop } from "../lib/bridge";
@@ -40,6 +40,7 @@ export function ImportHub({
   const [err, setErr] = useState<string | null>(null);
   const [result, setResult] = useState<RepositoryAnalysis | null>(null);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
+  const [cancelling, setCancelling] = useState(false);
 
   useEffect(() => {
     api.listProjects().then(setProjects, () => {});
@@ -71,11 +72,19 @@ export function ImportHub({
       setStep(PHASES.length);
       setFrac(1);
     } catch (e) {
-      setErr(errorText(e));
+      const msg = errorText(e);
+      // Cancelling is not an error; finished steps are cached, so analyzing again resumes.
+      setErr(/^Cancelled/.test(msg) ? null : msg);
       setStep(-1);
     } finally {
       setRunning(false);
+      setCancelling(false);
     }
+  };
+
+  const cancel = () => {
+    setCancelling(true);
+    void api.cancelJob().catch(() => setCancelling(false));
   };
 
   const fileInput = useRef<HTMLInputElement>(null);
@@ -133,9 +142,15 @@ export function ImportHub({
                   autoFocus
                 />
               </label>
-              <Button variant="primary" icon={Sparkles} loading={running} disabled={!url.trim() || noKey} type="submit">
-                Analyze repository
-              </Button>
+              {running ? (
+                <Button variant="secondary" icon={X} loading={cancelling} disabled={cancelling} type="button" onClick={cancel}>
+                  {cancelling ? "Cancelling…" : "Cancel"}
+                </Button>
+              ) : (
+                <Button variant="primary" icon={Sparkles} disabled={!url.trim() || noKey} type="submit">
+                  Analyze repository
+                </Button>
+              )}
             </form>
             {(running || (result && result.model !== "imported")) && (
               <div className="flex flex-col gap-3 border-t border-line px-4 pt-3 pb-4 text-left">

@@ -1,5 +1,6 @@
 import { AlertTriangle, Check, Loader2, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { api } from "../lib/api";
 import { useEvent } from "../lib/hooks";
 import type { JobProgress } from "../lib/types";
 
@@ -8,7 +9,7 @@ export function JobBar() {
   const [job, setJob] = useState<JobProgress | null>(null);
   useEvent<JobProgress>("job", setJob);
   useEffect(() => {
-    if (job?.state !== "done") return;
+    if (job?.state !== "done" && job?.state !== "cancelled") return;
     const t = setTimeout(() => setJob(null), 4000);
     return () => clearTimeout(t);
   }, [job]);
@@ -20,6 +21,11 @@ export function JobBar() {
         {job.state === "running" ? <Loader2 size={13} className="animate-spin text-violet-soft" /> : job.state === "done" ? <Check size={13} className="text-green" /> : <AlertTriangle size={13} className="text-red" />}
         <span className="truncate font-semibold">{job.title}</span>
         <span className={`truncate ${job.state === "failed" ? "text-red" : "text-fg2"}`}>{job.step}</span>
+        {job.state === "running" && (
+          <button onClick={() => void api.cancelJob().catch(() => {})} className="rounded-full px-2 py-0.5 font-semibold text-fg2 hover:bg-hover hover:text-fg">
+            Cancel
+          </button>
+        )}
         {job.state !== "running" && (
           <button onClick={() => setJob(null)} aria-label="Dismiss" className="text-muted hover:text-fg">
             <X size={13} />

@@ -115,7 +115,7 @@ export interface JobProgress {
   step: string;
   done: number;
   total: number;
-  state: "running" | "done" | "failed";
+  state: "running" | "done" | "failed" | "cancelled";
 }
 
 export type AiProvider = "gemini" | "claude";

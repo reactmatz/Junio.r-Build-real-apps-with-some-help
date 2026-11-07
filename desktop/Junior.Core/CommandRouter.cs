@@ -27,6 +27,7 @@ public sealed class CommandRouter : IDisposable
     private readonly CompanionServer _companion;
     private readonly Lock _jobGate = new();
     private bool _busy;
+    private CancellationTokenSource? _jobCts; // the running AI job, cancelled by "cancel_job"
     private DateTime _lastTerminalSync = DateTime.MinValue;
 
     /// <summary>(event name, payload) pushed to the window and to every paired device.</summary>
@@ -112,12 +113,17 @@ public sealed class CommandRouter : IDisposable
             {
                 var url = Arg<string>(args, "repoUrl");
                 var target = cfg.Target();
-                var analysis = await Exclusive("Analyzing repository", async report =>
+                var analysis = await Exclusive("Analyzing repository", async (report, ct) =>
                     _projects.Create(await _storyboard.AnalyzeRepositoryAsync(url, target, cfg.ResolvedGitHubToken,
-                        (step, done, total) => report(step, done, total))));
+                        (step, done, total) => report(step, done, total), ct)));
                 _config.Update(c => c with { LastProjectId = analysis.Id });
                 EmitSync();
                 return analysis;
+            }
+            case "cancel_job":
+            {
+                lock (_jobGate) _jobCts?.Cancel();
+                return null;
             }
             case "import_storyboard":
             {
@@ -191,14 +197,14 @@ public sealed class CommandRouter : IDisposable
                 PullRequestReview review;
                 try
                 {
-                    review = await Exclusive($"PR · {task.Title}", async report =>
+                    review = await Exclusive($"PR · {task.Title}", async (report, ct) =>
                     {
                         report("Collecting changed files", 1, 3);
                         var files = _projects.FilesForReview(projectId, task);
                         report("AI Tech Lead is reviewing", 2, 3);
                         var number = _projects.Reviews(projectId).Count + 1;
                         return await _reviewer.ReviewPullRequestAsync(CodeReviewer.FormatFiles(files), task, CodeReviewer.RepoContext(a), target, number,
-                            wait => report(wait, 2, 3));
+                            wait => report(wait, 2, 3), ct);
                     });
                 }
                 catch
@@ -278,21 +284,29 @@ public sealed class CommandRouter : IDisposable
     // ---------------------------------------------------------------- helpers
 
     /// <summary>Runs one AI job at a time and reports its progress as "job" events.</summary>
-    private async Task<T> Exclusive<T>(string title, Func<Action<string, int, int>, Task<T>> work)
+    private async Task<T> Exclusive<T>(string title, Func<Action<string, int, int>, CancellationToken, Task<T>> work)
     {
+        CancellationTokenSource cts;
         lock (_jobGate)
         {
             if (_busy) throw new HostException("Another AI job is still running. Wait for it to finish.");
             _busy = true;
+            _jobCts = cts = new CancellationTokenSource();
         }
         var id = Guid.NewGuid().ToString("N")[..8];
         void Report(string step, int done, int total) => Emit("job", new JobProgress(id, title, step, done, total));
         try
         {
             Report("Starting", 0, 0);
-            var result = await work(Report);
+            var result = await work(Report, cts.Token);
             Emit("job", new JobProgress(id, title, "Done", 1, 1, "done"));
             return result;
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            // Finished steps stay in the analysis cache, so analyzing again resumes where it stopped.
+            Emit("job", new JobProgress(id, title, "Cancelled", 0, 0, "cancelled"));
+            throw new HostException("Cancelled.");
         }
         catch (Exception ex)
         {
@@ -301,7 +315,12 @@ public sealed class CommandRouter : IDisposable
         }
         finally
         {
-            lock (_jobGate) _busy = false;
+            lock (_jobGate)
+            {
+                _busy = false;
+                _jobCts = null;
+            }
+            cts.Dispose();
         }
     }
 
