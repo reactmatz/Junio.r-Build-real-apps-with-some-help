@@ -57,7 +57,7 @@ public sealed class CommandRouter : IDisposable
                 EmitSync();
             }
         };
-        _terminal.RunningChanged += running => { Emit("terminal_state", new { running }); EmitSync(); };
+        _terminal.RunningChanged += running => { Emit("terminal_state", new { running, cwd = _terminal.CurrentDir }); EmitSync(); };
     }
 
     /// <summary>Starts "Open in browser" (+ phone access if enabled). Called once by the host, off the UI thread.</summary>
@@ -240,7 +240,7 @@ public sealed class CommandRouter : IDisposable
                 _terminal.Stop();
                 return null;
             case "terminal_tail":
-                return new { running = _terminal.Running, lines = _terminal.Tail() };
+                return new { running = _terminal.Running, cwd = _terminal.CurrentDir, lines = _terminal.Tail() };
             case "clear_terminal":
                 _terminal.Clear();
                 return null;

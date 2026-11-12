@@ -8,7 +8,7 @@ import { isDesktop, listen } from "../../lib/bridge";
 import type { TerminalLine } from "../../lib/types";
 
 const COLORS = { stdout: "", stderr: "\x1b[38;2;252;165;165m", system: "\x1b[38;2;155;161;171m" } as const;
-const PROMPT = "\x1b[38;2;129;140;248m❯\x1b[0m ";
+const prompt = (cwd: string) => `${cwd === "." ? "" : `\x1b[38;2;155;161;171m${cwd}\x1b[0m `}\x1b[38;2;129;140;248m❯\x1b[0m `;
 
 /**
  * xterm.js view over the .NET command runner. Commands run in the project's workspace;
@@ -19,6 +19,7 @@ export function TerminalPane({ projectId, height }: { projectId: string; height:
   const term = useRef<Terminal | null>(null);
   const [running, setRunning] = useState(false);
   const runningRef = useRef(false);
+  const cwdRef = useRef(".");
 
   useEffect(() => {
     const t = new Terminal({
@@ -37,25 +38,28 @@ export function TerminalPane({ projectId, height }: { projectId: string; height:
     term.current = t;
 
     let buffer = "";
+    const PROMPT = () => prompt(cwdRef.current);
     const write = (l: TerminalLine) => {
       const color = COLORS[l.stream];
       if (buffer && !runningRef.current) t.write("\r\x1b[2K"); // keep the user's half-typed line tidy
       t.writeln(`${color}${l.text}${color ? "\x1b[0m" : ""}`);
-      if (!runningRef.current) t.write(PROMPT + buffer);
+      if (!runningRef.current) t.write(PROMPT() + buffer);
     };
 
-    api.terminalTail().then(({ running, lines }) => {
+    api.terminalTail().then(({ running, cwd, lines }) => {
       runningRef.current = running;
+      cwdRef.current = cwd ?? ".";
       setRunning(running);
       lines.forEach(write);
-      if (!running) t.write(PROMPT);
-    }, () => t.write(PROMPT));
+      if (!running) t.write(PROMPT());
+    }, () => t.write(PROMPT()));
 
     const offLine = listen<TerminalLine>("terminal", write);
-    const offState = listen<{ running: boolean }>("terminal_state", ({ running }) => {
+    const offState = listen<{ running: boolean; cwd?: string }>("terminal_state", ({ running, cwd }) => {
       runningRef.current = running;
+      if (cwd) cwdRef.current = cwd;
       setRunning(running);
-      if (!running) t.write(PROMPT);
+      if (!running) t.write(PROMPT());
     });
 
     const sub = t.onData((d) => {
@@ -71,7 +75,7 @@ export function TerminalPane({ projectId, height }: { projectId: string; height:
         if (cmd === "clear" || cmd === "cls") {
           t.clear();
           void api.clearTerminal();
-          t.write(PROMPT);
+          t.write(PROMPT());
         } else if (cmd) {
           runningRef.current = true;
           setRunning(true);
@@ -79,9 +83,9 @@ export function TerminalPane({ projectId, height }: { projectId: string; height:
             runningRef.current = false;
             setRunning(false);
             t.writeln(`\x1b[38;2;239;68;68m${errorText(e)}\x1b[0m`);
-            t.write(PROMPT);
+            t.write(PROMPT());
           });
-        } else t.write(PROMPT);
+        } else t.write(PROMPT());
       } else if (d === "\x7f") {
         if (buffer.length) {
           buffer = buffer.slice(0, -1);

@@ -57,7 +57,7 @@ export const api = {
   // Terminal
   runCommand: (projectId: string, command: string) => invoke<null>("run_command", { projectId, command }),
   stopCommand: () => invoke<null>("stop_command"),
-  terminalTail: () => invoke<{ running: boolean; lines: TerminalLine[] }>("terminal_tail"),
+  terminalTail: () => invoke<{ running: boolean; cwd?: string; lines: TerminalLine[] }>("terminal_tail"),
   clearTerminal: () => invoke<null>("clear_terminal"),
 
   // Module C
