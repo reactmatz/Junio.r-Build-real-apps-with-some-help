@@ -100,6 +100,12 @@ textarea,
 .md ol {
   list-style: decimal;
 }
+.md h3 {
+  @apply mt-5 mb-2 text-base font-semibold text-fg;
+}
+.md h4 {
+  @apply mt-4 mb-1.5 text-sm font-semibold text-fg;
+}
 .md strong {
   @apply font-semibold text-fg;
 }

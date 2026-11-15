@@ -15,7 +15,7 @@ public sealed class CommandRouter : IDisposable
     private static readonly HashSet<string> PcOnly =
     [
         "save_settings", "delete_project", "run_command", "companion_set_lan", "companion_new_code", "companion_revoke",
-        "open_in_browser", "reveal_workspace", "delete_path",
+        "open_in_browser", "reveal_workspace", "delete_path", "delete_course",
     ];
 
     private readonly ConfigStore _config;
@@ -24,6 +24,7 @@ public sealed class CommandRouter : IDisposable
     private readonly CodeReviewer _reviewer;
     private readonly MentorService _mentor;
     private readonly TerminalService _terminal = new();
+    private readonly CourseStore _courses;
     private readonly CompanionServer _companion;
     private readonly Lock _jobGate = new();
     private bool _busy;
@@ -40,6 +41,7 @@ public sealed class CommandRouter : IDisposable
     {
         _config = config;
         _projects = new ProjectStore(config.DataDir);
+        _courses = new CourseStore(config.DataDir);
         var http = new HttpClient { Timeout = TimeSpan.FromMinutes(4) };
         http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Junio.r", Version));
         var ai = new AiClient(new GeminiClient(http), new ClaudeClient(http));
@@ -228,6 +230,21 @@ public sealed class CommandRouter : IDisposable
             }
             case "list_reviews":
                 return _projects.Reviews(Arg<string>(args, "projectId"));
+
+            // ---------------------------------------------------------------- courses (Learn)
+            case "list_courses":
+                return new { courses = _courses.List(), done = _courses.DoneCounts() };
+            case "get_course":
+                return _courses.Get(Arg<string>(args, "id"));
+            case "import_course":
+                return _courses.Save(CourseImport.Parse(Arg<string>(args, "json")));
+            case "delete_course":
+                _courses.Delete(Arg<string>(args, "id"));
+                return null;
+            case "course_progress":
+                return _courses.Progress(Arg<string>(args, "courseId"));
+            case "save_lesson":
+                return _courses.SaveLesson(Arg<string>(args, "courseId"), Arg<string>(args, "lessonId"), OptArg<string>(args, "code"), OptArg<bool?>(args, "done"));
 
             // ---------------------------------------------------------------- terminal
             case "run_command":

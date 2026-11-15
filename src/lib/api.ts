@@ -10,6 +10,7 @@ import type {
   StoryStatus,
   TerminalLine,
 } from "./types";
+import type { Course, CourseProgress, CourseSummary } from "./courses";
 
 /** Typed wrappers around the .NET commands (desktop/Junior.Core/CommandRouter.cs). */
 export const api = {
@@ -53,6 +54,15 @@ export const api = {
   submitPr: (projectId: string, taskId: string) => invoke<PullRequestReview>("submit_pr", { projectId, taskId }),
   listReviews: (projectId: string) => invoke<PullRequestReview[]>("list_reviews", { projectId }),
   askMentor: (projectId: string, question: string, taskId?: string) => invoke<string>("ask_mentor", { projectId, question, taskId }),
+
+  // Learn (courses)
+  listCourses: () => invoke<{ courses: CourseSummary[]; done: Record<string, number> }>("list_courses"),
+  getCourse: (id: string) => invoke<Course>("get_course", { id }),
+  importCourse: (json: string) => invoke<Course>("import_course", { json }),
+  deleteCourse: (id: string) => invoke<null>("delete_course", { id }),
+  courseProgress: (courseId: string) => invoke<CourseProgress>("course_progress", { courseId }),
+  saveLesson: (courseId: string, lessonId: string, change: { code?: string; done?: boolean }) =>
+    invoke<CourseProgress>("save_lesson", { courseId, lessonId, ...change }),
 
   // Terminal
   runCommand: (projectId: string, command: string) => invoke<null>("run_command", { projectId, command }),

@@ -95,6 +95,9 @@ export function Markdown({ text }: { text: string }) {
             .filter((p) => p.trim())
             .map((p, j) => {
               const lines = p.split("\n");
+              const h = /^(#{1,4})\s+(.*)$/.exec(p.trim());
+              if (h && lines.length === 1)
+                return h[1].length <= 2 ? <h3 key={`${i}-${j}`}>{inline(h[2])}</h3> : <h4 key={`${i}-${j}`}>{inline(h[2])}</h4>;
               if (lines.every((l) => /^\s*([-*]|\d+\.)\s/.test(l)))
                 return (
                   <ul key={`${i}-${j}`}>

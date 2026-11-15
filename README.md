@@ -30,6 +30,14 @@ or to avoid GitHub's 60 requests/hour anonymous limit.
 Generate the storyboard in any chat (e.g. Claude) and use **Import storyboard file** on the home screen —
 no AI quota spent on the analysis. Format and a ready prompt: [docs/storyboard-format.md](docs/storyboard-format.md).
 
+### Learn: text courses with exercises
+
+The **Learn** tab is a course player like freeCodeCamp, without videos: each lesson explains one concept in text
+and you practice it in a code editor that checks your answer (HTML, CSS and JavaScript run in a live preview).
+It ships with a **Full Stack course** (HTML, CSS, JavaScript, React, Tailwind, C# and ASP.NET Core: 8 modules,
+50 lessons). Any other course can be imported as JSON: **Copy AI prompt**, ask any AI for the topic you want,
+and import the file. Format: [docs/course-format.md](docs/course-format.md).
+
 ### Open in browser
 
 The globe icon in the title bar opens the same app in your default browser (one-time login link to

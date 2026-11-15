@@ -1,4 +1,4 @@
-import { Code2, Globe, Home, Loader2, Settings as SettingsIcon } from "lucide-react";
+import { BookOpen, Code2, Globe, Home, Loader2, Settings as SettingsIcon } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { CompanionModal } from "./components/CompanionModal";
 import { JobBar } from "./components/JobBar";
@@ -15,6 +15,7 @@ import { ImportHub } from "./pages/ImportHub";
 
 // Monaco + xterm only load when a project is opened.
 const Workspace = lazy(() => import("./pages/Workspace"));
+const Learn = lazy(() => import("./pages/Learn"));
 
 export default function App() {
   const conn = useConnection();
@@ -28,7 +29,8 @@ function Shell() {
   useWindowDrag();
   const [settings, setSettings] = useState<Settings | null>(null);
   const [projectId, setProjectId] = useState<string | null>(null);
-  const [view, setView] = useState<"home" | "workspace">("home");
+  const [view, setView] = useState<"home" | "learn" | "workspace">("home");
+  const [learnOpened, setLearnOpened] = useState(false);
   const [restored, setRestored] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showCompanion, setShowCompanion] = useState(false);
@@ -78,7 +80,7 @@ function Shell() {
     }
   };
 
-  const navBtn = (id: "home" | "workspace", label: string, Icon: typeof Home, onClick: () => void) => (
+  const navBtn = (id: "home" | "learn" | "workspace", label: string, Icon: typeof Home, onClick: () => void) => (
     <button
       onClick={onClick}
       className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[12.5px] font-medium transition ${view === id ? "bg-elevated text-fg" : "text-muted hover:text-fg2"}`}
@@ -95,6 +97,10 @@ function Shell() {
       </button>
       <nav className="flex shrink-0 items-center gap-0.5 rounded-lg border border-line bg-canvas p-0.5">
         {navBtn("home", "Projects", Home, () => setView("home"))}
+        {navBtn("learn", "Learn", BookOpen, () => {
+          setLearnOpened(true);
+          setView("learn");
+        })}
         {navBtn("workspace", "Workspace", Code2, () => void openWorkspace())}
       </nav>
       <div className="flex min-w-0 flex-1 items-center justify-center">{center}</div>
@@ -133,6 +139,13 @@ function Shell() {
               <ImportHub settings={settings} onOpen={openProject} onSettings={() => setShowSettings(true)} onWorkspace={() => void openWorkspace()} />
             </div>
           </div>
+          {learnOpened && (
+            <div className={view === "learn" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
+              <Suspense fallback={<>{header()}{spinner}</>}>
+                <Learn header={header} />
+              </Suspense>
+            </div>
+          )}
           {projectId && (
             <div className={view === "workspace" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
               <Suspense fallback={<>{header()}{spinner}</>}>
