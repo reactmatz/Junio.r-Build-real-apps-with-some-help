@@ -71,8 +71,7 @@ public static partial class CourseImport
         if (string.IsNullOrWhiteSpace(json)) throw new HostException("The file is empty.");
         if (Encoding.UTF8.GetByteCount(json) > MaxBytes) throw new HostException("The course file is larger than 8 MB.");
         json = json.Trim();
-        var fence = FenceRegex().Match(json);
-        if (fence.Success) json = fence.Groups[1].Value;
+        json = JsonText.Unwrap(json); // tolerate an AI answer with a ```json block or text around the object
 
         InCourse c;
         try
@@ -180,9 +179,6 @@ public static partial class CourseImport
     }
 
     private static string Clean(string? s) => (s ?? "").Trim();
-
-    [GeneratedRegex(@"```(?:json)?\s*([\s\S]*?)```")]
-    private static partial Regex FenceRegex();
 }
 
 // ------------------------------------------------------------------ storage

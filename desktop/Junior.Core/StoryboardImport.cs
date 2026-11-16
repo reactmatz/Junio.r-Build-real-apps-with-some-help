@@ -19,8 +19,7 @@ public static partial class StoryboardImport
     {
         if (string.IsNullOrWhiteSpace(json)) throw new HostException("The file is empty.");
         json = json.Trim();
-        var fence = FenceRegex().Match(json); // tolerate a pasted ```json block
-        if (fence.Success) json = fence.Groups[1].Value;
+        json = JsonText.Unwrap(json); // tolerate an AI answer with a ```json block or text around the object
 
         InStoryboard s;
         try
@@ -93,9 +92,6 @@ public static partial class StoryboardImport
             CreatedAt = DateTimeOffset.UtcNow,
         };
     }
-
-    [GeneratedRegex(@"```(?:json)?\s*([\s\S]*?)```")]
-    private static partial Regex FenceRegex();
 
     [GeneratedRegex(@"[^a-z0-9]+")]
     private static partial Regex SlugRegex();
