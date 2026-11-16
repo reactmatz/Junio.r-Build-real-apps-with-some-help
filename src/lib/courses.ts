@@ -1,5 +1,6 @@
 // Learn: course types, the AI prompt for generating courses, and the exercise checker.
 import fullstack from "../courses/fullstack.json";
+import csharp from "../courses/csharp-essencial.json";
 
 export interface ExerciseCheck {
   type: "includes" | "notIncludes" | "regex" | "js";
@@ -62,7 +63,7 @@ export interface CourseProgress {
 }
 
 /** Courses that ship inside the app (their progress is stored like any other). */
-export const BUILT_IN: Course[] = [fullstack as Course];
+export const BUILT_IN: Course[] = [fullstack as Course, csharp as Course];
 
 export const summarize = (c: Course, builtIn = false): CourseSummary => ({
   id: c.id,
