@@ -70,6 +70,8 @@ For every other language use `includes` and `regex`, with flexible whitespace (`
 
 ## Generating a course with any AI
 
+For free AIs with short answers, use the full instruction file [`ai-course-instructions.md`](ai-course-instructions.md) (pt-BR): attach it to the chat and write the topic at the end.
+
 **Learn → Copy AI prompt** copies this prompt. Paste it in any AI chat, write the topic, save the answer as a `.json` file and import it.
 
 ```text
