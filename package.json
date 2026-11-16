@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && node --max-old-space-size=6144 node_modules/vite/bin/vite.js build",
-    "desktop": "concurrently -k -n web,app -c green,cyan \"vite\" \"dotnet run --project desktop/Junior.Desktop\"",
+    "desktop": "concurrently -k -n web,app -c green,cyan \"vite\" \"dotnet run --project desktop/Junior.Desktop -- --dev\"",
     "publish": "npm run build && dotnet publish desktop/Junior.Desktop -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish"
   },
   "dependencies": {

@@ -117,15 +117,23 @@ public partial class MainWindow : Window, IWindowControls
         if (!string.IsNullOrWhiteSpace(env)) return env;
 #if DEBUG
         const string vite = "http://localhost:1430";
-        try
+        // `npm run desktop` passes --dev: wait for Vite (a cold start after `npm install` can take a while)
+        // instead of silently falling back to an old build in dist/.
+        var waitForVite = Array.IndexOf(Environment.GetCommandLineArgs(), "--dev") >= 0;
+        var deadline = DateTime.UtcNow + (waitForVite ? TimeSpan.FromSeconds(60) : TimeSpan.Zero);
+        using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromMilliseconds(700) };
+        while (true)
         {
-            using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromMilliseconds(700) };
-            await http.GetAsync(vite);
-            return vite;
-        }
-        catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException)
-        {
-            return null;
+            try
+            {
+                await http.GetAsync(vite);
+                return vite;
+            }
+            catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException)
+            {
+                if (DateTime.UtcNow >= deadline) return null;
+                await Task.Delay(500);
+            }
         }
 #else
         return await Task.FromResult<string?>(null);
