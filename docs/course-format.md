@@ -2,7 +2,7 @@
 
 The **Learn** tab teaches with text lessons and a code editor, like freeCodeCamp without videos. Every lesson explains one concept in Markdown and gives a small exercise that Junio.r checks automatically.
 
-Courses are plain JSON files. Junio.r ships with *Full Stack: HTML, CSS, JavaScript, React, Tailwind and C# .NET* (`src/courses/fullstack.json`), and you can import any other course with **Learn → Import course (.json)**. Imported courses are saved in `%APPDATA%\Junio.r\courses\`; progress for every course lives in `courses\progress.json`. Importing a course with the same `id` again replaces it and keeps your progress.
+Courses are plain JSON files. Import a course with **Learn → Import course (.json)**. Imported courses are saved in `%APPDATA%\Junio.r\courses\`; progress for every course lives in `courses\progress.json`. Importing a course with the same `id` again replaces it and keeps your progress.
 
 ## Shape
 
