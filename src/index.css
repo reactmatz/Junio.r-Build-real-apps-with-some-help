@@ -109,6 +109,21 @@ textarea,
 .md strong {
   @apply font-semibold text-fg;
 }
+.md-table {
+  @apply my-3 overflow-x-auto rounded-lg border border-line;
+}
+.md table {
+  @apply w-full border-collapse text-sm;
+}
+.md th {
+  @apply border-b border-line bg-canvas px-3 py-2 text-left font-semibold text-fg;
+}
+.md td {
+  @apply border-b border-line px-3 py-2 align-top;
+}
+.md tbody tr:last-child td {
+  @apply border-b-0;
+}
 
 .xterm {
   padding: 6px 0 0 12px;

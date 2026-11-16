@@ -79,9 +79,9 @@ export function Modal({ children, onClose, width = "max-w-[460px]", label }: { c
   );
 }
 
-/** Tiny Markdown renderer for AI feedback: paragraphs, lists, **bold**, `code` and fenced code. No HTML is injected. */
+/** Tiny Markdown renderer: headings, paragraphs, lists, tables, **bold**, `code` and fenced code. No HTML is injected. */
 export function Markdown({ text }: { text: string }) {
-  const blocks = text.replace(/\r\n/g, "\n").split(/\n```[\w-]*\n([\s\S]*?)\n```/);
+  const blocks = ("\n" + text.replace(/\r\n/g, "\n") + "\n").split(/\n```[\w-]*\n([\s\S]*?)\n```(?=\n)/);
   return (
     <div className="md">
       {blocks.map((b, i) =>
@@ -90,28 +90,68 @@ export function Markdown({ text }: { text: string }) {
             <code>{b}</code>
           </pre>
         ) : (
-          b
-            .split(/\n{2,}/)
-            .filter((p) => p.trim())
-            .map((p, j) => {
-              const lines = p.split("\n");
-              const h = /^(#{1,4})\s+(.*)$/.exec(p.trim());
-              if (h && lines.length === 1)
-                return h[1].length <= 2 ? <h3 key={`${i}-${j}`}>{inline(h[2])}</h3> : <h4 key={`${i}-${j}`}>{inline(h[2])}</h4>;
-              if (lines.every((l) => /^\s*([-*]|\d+\.)\s/.test(l)))
-                return (
-                  <ul key={`${i}-${j}`}>
-                    {lines.map((l, k) => (
-                      <li key={k}>{inline(l.replace(/^\s*([-*]|\d+\.)\s/, ""))}</li>
-                    ))}
-                  </ul>
-                );
-              return <p key={`${i}-${j}`}>{inline(p)}</p>;
-            })
+          mdBlocks(b, i)
         ),
       )}
     </div>
   );
+}
+
+const isRow = (l: string) => /^\s*\|.*\|\s*$/.test(l);
+const isList = (l: string) => /^\s*([-*]|\d+\.)\s/.test(l);
+const cells = (l: string) => l.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|"));
+
+function mdBlocks(src: string, i: number): ReactNode[] {
+  const lines = src.split("\n");
+  const out: ReactNode[] = [];
+  let k = 0;
+  while (k < lines.length) {
+    const line = lines[k];
+    const key = `${i}-${k}`;
+    if (!line.trim()) { k++; continue; }
+    const h = /^(#{1,4})\s+(.*)$/.exec(line.trim());
+    if (h) {
+      out.push(h[1].length <= 2 ? <h3 key={key}>{inline(h[2])}</h3> : <h4 key={key}>{inline(h[2])}</h4>);
+      k++;
+      continue;
+    }
+    if (isRow(line) && k + 1 < lines.length && /^\s*\|[\s:|-]+\|\s*$/.test(lines[k + 1])) {
+      const head = cells(line);
+      const rows: string[][] = [];
+      k += 2;
+      while (k < lines.length && isRow(lines[k])) rows.push(cells(lines[k++]));
+      out.push(
+        <div key={key} className="md-table">
+          <table>
+            <thead>
+              <tr>{head.map((c, j) => <th key={j}>{inline(c)}</th>)}</tr>
+            </thead>
+            <tbody>
+              {rows.map((r, ri) => (
+                <tr key={ri}>{head.map((_, j) => <td key={j}>{inline(r[j] ?? "")}</td>)}</tr>
+              ))}
+            </tbody>
+          </table>
+        </div>,
+      );
+      continue;
+    }
+    if (isList(line)) {
+      const items: string[] = [];
+      while (k < lines.length && isList(lines[k])) items.push(lines[k++].replace(/^\s*([-*]|\d+\.)\s/, ""));
+      out.push(
+        <ul key={key}>
+          {items.map((t, j) => <li key={j}>{inline(t)}</li>)}
+        </ul>,
+      );
+      continue;
+    }
+    const para: string[] = [];
+    while (k < lines.length && lines[k].trim() && !isRow(lines[k]) && !isList(lines[k]) && !/^#{1,4}\s/.test(lines[k].trim())) para.push(lines[k++]);
+    if (!para.length) para.push(lines[k++]);
+    out.push(<p key={key}>{inline(para.join("\n"))}</p>);
+  }
+  return out;
 }
 
 function inline(s: string): ReactNode[] {
