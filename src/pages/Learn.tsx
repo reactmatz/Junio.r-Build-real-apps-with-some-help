@@ -160,6 +160,9 @@ function Library({ onOpen }: { onOpen: (c: Course) => void }) {
 
       <div className="flex flex-col gap-3">
         <SectionLabel>Courses</SectionLabel>
+        {courses.length === 0 && (
+          <Card className="p-5 text-sm text-muted">No courses yet. Use Import course (.json) to add one.</Card>
+        )}
         <div className="grid gap-3 md:grid-cols-2">
           {courses.map((c) => {
             const d = done[c.id] ?? 0;
