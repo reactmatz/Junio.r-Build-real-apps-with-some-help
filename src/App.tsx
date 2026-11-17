@@ -1,4 +1,4 @@
-import { BookOpen, Code2, Globe, Home, Loader2, Settings as SettingsIcon } from "lucide-react";
+import { BookOpen, Code2, Globe, Home, Layers, Loader2, Settings as SettingsIcon } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { CompanionModal } from "./components/CompanionModal";
 import { JobBar } from "./components/JobBar";
@@ -16,6 +16,7 @@ import { ImportHub } from "./pages/ImportHub";
 // Monaco + xterm only load when a project is opened.
 const Workspace = lazy(() => import("./pages/Workspace"));
 const Learn = lazy(() => import("./pages/Learn"));
+const Quiz = lazy(() => import("./pages/Quiz"));
 
 export default function App() {
   const conn = useConnection();
@@ -29,8 +30,9 @@ function Shell() {
   useWindowDrag();
   const [settings, setSettings] = useState<Settings | null>(null);
   const [projectId, setProjectId] = useState<string | null>(null);
-  const [view, setView] = useState<"home" | "learn" | "workspace">("home");
+  const [view, setView] = useState<"home" | "learn" | "quiz" | "workspace">("home");
   const [learnOpened, setLearnOpened] = useState(false);
+  const [quizOpened, setQuizOpened] = useState(false);
   const [restored, setRestored] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showCompanion, setShowCompanion] = useState(false);
@@ -80,7 +82,7 @@ function Shell() {
     }
   };
 
-  const navBtn = (id: "home" | "learn" | "workspace", label: string, Icon: typeof Home, onClick: () => void) => (
+  const navBtn = (id: "home" | "learn" | "quiz" | "workspace", label: string, Icon: typeof Home, onClick: () => void) => (
     <button
       onClick={onClick}
       className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[12.5px] font-medium transition ${view === id ? "bg-elevated text-fg" : "text-muted hover:text-fg2"}`}
@@ -100,6 +102,10 @@ function Shell() {
         {navBtn("learn", "Learn", BookOpen, () => {
           setLearnOpened(true);
           setView("learn");
+        })}
+        {navBtn("quiz", "Quiz", Layers, () => {
+          setQuizOpened(true);
+          setView("quiz");
         })}
         {navBtn("workspace", "Workspace", Code2, () => void openWorkspace())}
       </nav>
@@ -143,6 +149,13 @@ function Shell() {
             <div className={view === "learn" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
               <Suspense fallback={<>{header()}{spinner}</>}>
                 <Learn header={header} />
+              </Suspense>
+            </div>
+          )}
+          {quizOpened && (
+            <div className={view === "quiz" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
+              <Suspense fallback={<>{header()}{spinner}</>}>
+                <Quiz header={header} active={view === "quiz"} />
               </Suspense>
             </div>
           )}

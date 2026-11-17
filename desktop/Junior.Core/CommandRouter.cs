@@ -15,7 +15,7 @@ public sealed class CommandRouter : IDisposable
     private static readonly HashSet<string> PcOnly =
     [
         "save_settings", "delete_project", "run_command", "companion_set_lan", "companion_new_code", "companion_revoke",
-        "open_in_browser", "reveal_workspace", "delete_path", "delete_course",
+        "open_in_browser", "reveal_workspace", "delete_path", "delete_course", "delete_quiz",
     ];
 
     private readonly ConfigStore _config;
@@ -25,6 +25,7 @@ public sealed class CommandRouter : IDisposable
     private readonly MentorService _mentor;
     private readonly TerminalService _terminal = new();
     private readonly CourseStore _courses;
+    private readonly QuizStore _quizzes;
     private readonly CompanionServer _companion;
     private readonly Lock _jobGate = new();
     private bool _busy;
@@ -42,6 +43,7 @@ public sealed class CommandRouter : IDisposable
         _config = config;
         _projects = new ProjectStore(config.DataDir);
         _courses = new CourseStore(config.DataDir);
+        _quizzes = new QuizStore(config.DataDir);
         var http = new HttpClient { Timeout = TimeSpan.FromMinutes(4) };
         http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Junio.r", Version));
         var ai = new AiClient(new GeminiClient(http), new ClaudeClient(http));
@@ -245,6 +247,23 @@ public sealed class CommandRouter : IDisposable
                 return _courses.Progress(Arg<string>(args, "courseId"));
             case "save_lesson":
                 return _courses.SaveLesson(Arg<string>(args, "courseId"), Arg<string>(args, "lessonId"), OptArg<string>(args, "code"), OptArg<bool?>(args, "done"));
+
+            // ---------------------------------------------------------------- quizzes (flashcards)
+            case "list_quizzes":
+                return new { decks = _quizzes.List(), progress = _quizzes.Progress() };
+            case "get_quiz":
+                return _quizzes.Get(Arg<string>(args, "id"));
+            case "import_quiz":
+                return _quizzes.Save(QuizImport.Parse(Arg<string>(args, "json")));
+            case "delete_quiz":
+                _quizzes.Delete(Arg<string>(args, "id"));
+                return null;
+            case "save_quiz_card":
+                return _quizzes.SaveCard(Arg<string>(args, "deckId"), Arg<string>(args, "cardId"), Arg<int>(args, "box"),
+                    Arg<DateTimeOffset>(args, "due"), Arg<bool>(args, "right"));
+            case "reset_quiz":
+                _quizzes.Reset(Arg<string>(args, "deckId"));
+                return null;
 
             // ---------------------------------------------------------------- terminal
             case "run_command":

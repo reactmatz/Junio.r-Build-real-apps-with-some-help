@@ -34,9 +34,14 @@ no AI quota spent on the analysis. Format and a ready prompt: [docs/storyboard-f
 
 The **Learn** tab is a course player like freeCodeCamp, without videos: each lesson explains one concept in text
 and you practice it in a code editor that checks your answer (HTML, CSS and JavaScript run in a live preview).
-It ships with a **Full Stack course** (HTML, CSS, JavaScript, React, Tailwind, C# and ASP.NET Core: 8 modules,
-50 lessons). Any other course can be imported as JSON: **Copy AI prompt**, ask any AI for the topic you want,
-and import the file. Format: [docs/course-format.md](docs/course-format.md).
+Courses are imported as JSON: **Copy AI prompt**, ask any AI for the topic you want, and import the file.
+Format: [docs/course-format.md](docs/course-format.md).
+
+### Quiz: flashcards with spaced repetition
+
+The **Quiz** tab studies decks of flip cards and multiple-choice questions. Right answers push a card further
+away (1, 3, 7, 14, 30 days); misses come back the same day. Study by topic, review what is due or drill your
+weak cards. Decks are JSON too: [docs/quiz-format.md](docs/quiz-format.md).
 
 ### Open in browser
 
