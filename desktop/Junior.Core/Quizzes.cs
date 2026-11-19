@@ -164,6 +164,7 @@ public sealed class QuizStore(string dataDir)
     }
 
     private string ProgressFile => Path.Combine(_root, "progress.json");
+    private string ExplanationsFile => Path.Combine(_root, "explanations.json");
 
     public IReadOnlyList<DeckSummary> List()
     {
@@ -171,7 +172,7 @@ public sealed class QuizStore(string dataDir)
         var list = new List<DeckSummary>();
         foreach (var f in Directory.EnumerateFiles(_root, "*.json"))
         {
-            if (Path.GetFileName(f) == "progress.json") continue;
+            if (Path.GetFileName(f) is "progress.json" or "explanations.json") continue;
             try
             {
                 var d = JsonSerializer.Deserialize<Deck>(System.IO.File.ReadAllText(f), Json.Options);
@@ -248,6 +249,37 @@ public sealed class QuizStore(string dataDir)
         {
             var all = LoadProgress();
             if (all.Remove(deckId)) WriteAtomic(ProgressFile, JsonSerializer.Serialize(all, Json.Options));
+        }
+    }
+
+    /// <summary>Cached "Explain more" answer of a card, if any.</summary>
+    public string? Explanation(string deckId, string cardId)
+    {
+        lock (_gate) return LoadExplanations().GetValueOrDefault($"{deckId}/{cardId}");
+    }
+
+    public void SaveExplanation(string deckId, string cardId, string text)
+    {
+        lock (_gate)
+        {
+            var all = LoadExplanations();
+            all[$"{deckId}/{cardId}"] = text;
+            Directory.CreateDirectory(_root);
+            WriteAtomic(ExplanationsFile, JsonSerializer.Serialize(all, Json.Options));
+        }
+    }
+
+    private Dictionary<string, string> LoadExplanations()
+    {
+        try
+        {
+            return System.IO.File.Exists(ExplanationsFile)
+                ? JsonSerializer.Deserialize<Dictionary<string, string>>(System.IO.File.ReadAllText(ExplanationsFile), Json.Options) ?? new()
+                : new();
+        }
+        catch (JsonException)
+        {
+            return new();
         }
     }
 

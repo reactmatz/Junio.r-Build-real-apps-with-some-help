@@ -26,6 +26,7 @@ public sealed class CommandRouter : IDisposable
     private readonly TerminalService _terminal = new();
     private readonly CourseStore _courses;
     private readonly QuizStore _quizzes;
+    private readonly QuizExplainer _explainer;
     private readonly CompanionServer _companion;
     private readonly Lock _jobGate = new();
     private bool _busy;
@@ -50,6 +51,7 @@ public sealed class CommandRouter : IDisposable
         _storyboard = new StoryboardEngine(new RepositoryIngestor(http), ai, Path.Combine(config.DataDir, "analysis-cache"));
         _reviewer = new CodeReviewer(ai);
         _mentor = new MentorService(ai);
+        _explainer = new QuizExplainer(ai, _quizzes);
         _companion = new CompanionServer(this, config.DataDir, webRoot);
         _companion.Changed += () => Emit("companion", _companion.Info(_config.Load()));
         _terminal.Line += l =>
@@ -261,6 +263,10 @@ public sealed class CommandRouter : IDisposable
             case "save_quiz_card":
                 return _quizzes.SaveCard(Arg<string>(args, "deckId"), Arg<string>(args, "cardId"), Arg<int>(args, "box"),
                     Arg<DateTimeOffset>(args, "due"), Arg<bool>(args, "right"));
+            case "explain_quiz_card":
+                return await _explainer.ExplainAsync(Arg<string>(args, "deckId"), Arg<string>(args, "cardId"), cfg.Target(), OptArg<bool>(args, "refresh"));
+            case "quiz_follow_up":
+                return await _explainer.FollowUpAsync(Arg<string>(args, "deckId"), Arg<string>(args, "cardId"), Arg<string>(args, "question"), cfg.Target());
             case "reset_quiz":
                 _quizzes.Reset(Arg<string>(args, "deckId"));
                 return null;

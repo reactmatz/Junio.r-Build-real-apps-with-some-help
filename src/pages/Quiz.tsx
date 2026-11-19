@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Check, ClipboardCopy, FileUp, Layers, RotateCcw, Shuffle, Sparkles, Target, Trash2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ClipboardCopy, FileUp, Layers, RotateCcw, Send, Shuffle, Sparkles, Target, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Button, Card, Markdown, Progress, SectionLabel } from "../components/ui";
 import { api, errorText } from "../lib/api";
@@ -593,6 +593,8 @@ function Session({
             )}
           </Card>
 
+          {(revealed || answered) && <ExplainMore key={card.id} deckId={deck.id} cardId={card.id} />}
+
           <div className="flex min-h-11 flex-wrap items-center justify-center gap-2">
             {card.type === "flip" && !revealed && (
               <Button variant="primary" size="lg" onClick={() => setRevealed(true)}>
@@ -625,4 +627,104 @@ function Session({
 
 function Kbd({ children }: { children: React.ReactNode }) {
   return <kbd className="ml-1 rounded border border-fg/20 px-1.5 py-px font-mono text-[10px] font-medium opacity-80">{children}</kbd>;
+}
+
+// ------------------------------------------------------------------ explain more (AI)
+
+/**
+ * "Explain more": asks the AI in Settings (Gemini or Claude) for a deeper explanation of the card's concept, then allows
+ * follow-up questions. The explanation is cached per card on the PC, so opening it again costs no quota.
+ */
+function ExplainMore({ deckId, cardId }: { deckId: string; cardId: string }) {
+  const [text, setText] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [question, setQuestion] = useState("");
+  const [thread, setThread] = useState<{ q: string; a: string }[]>([]);
+  const [asking, setAsking] = useState(false);
+
+  const explain = async (refresh = false) => {
+    setLoading(true);
+    setErr(null);
+    try {
+      setText(await api.explainQuizCard(deckId, cardId, refresh));
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const ask = async () => {
+    const q = question.trim();
+    if (!q || asking) return;
+    setAsking(true);
+    setErr(null);
+    try {
+      const a = await api.quizFollowUp(deckId, cardId, q);
+      setThread((t) => [...t, { q, a }]);
+      setQuestion("");
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setAsking(false);
+    }
+  };
+
+  if (text === null)
+    return (
+      <div className="flex flex-col items-center gap-2">
+        <Button icon={Sparkles} loading={loading} onClick={() => void explain()}>
+          {loading ? "Explaining…" : "Explain more"}
+        </Button>
+        {err && <p className="max-w-[560px] text-center text-sm text-red">{err}</p>}
+      </div>
+    );
+
+  return (
+    <Card className="flex flex-col gap-4 border-violet/40 p-6">
+      <div className="flex items-center gap-2">
+        <Sparkles size={14} className="text-violet-soft" />
+        <SectionLabel>In depth</SectionLabel>
+        <button
+          onClick={() => void explain(true)}
+          disabled={loading}
+          title="Write a new explanation"
+          className="ml-auto flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px] text-muted hover:bg-elevated hover:text-fg disabled:opacity-50"
+        >
+          <RotateCcw size={12} className={loading ? "animate-spin" : ""} /> Regenerate
+        </button>
+      </div>
+      <div className="text-[14px] leading-relaxed">
+        <Markdown text={text} />
+      </div>
+      {thread.map((m, i) => (
+        <div key={i} className="flex flex-col gap-2 border-t border-line pt-4">
+          <div className="text-[13px] font-semibold text-fg">{m.q}</div>
+          <div className="text-[14px] leading-relaxed">
+            <Markdown text={m.a} />
+          </div>
+        </div>
+      ))}
+      <form
+        className="flex gap-2 border-t border-line pt-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void ask();
+        }}
+      >
+        <input
+          value={question}
+          onChange={(e) => setQuestion(e.target.value)}
+          placeholder="Still unsure? Ask a follow-up…"
+          maxLength={1000}
+          className="min-w-0 flex-1 rounded-lg border border-line bg-canvas px-3 py-2 text-[13.5px] outline-none placeholder:text-muted focus:border-violet"
+        />
+        <Button type="submit" variant="primary" icon={Send} loading={asking} disabled={!question.trim()}>
+          Ask
+        </Button>
+      </form>
+      {err && <p className="text-sm text-red">{err}</p>}
+    </Card>
+  );
 }
