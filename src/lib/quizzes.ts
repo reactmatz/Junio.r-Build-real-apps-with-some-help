@@ -60,8 +60,8 @@ export function aiContext(deck: Deck, c: QuizCard): string {
     "HOW TO ANSWER:",
     "Explain why the answer is right and how the concept works underneath: the mechanism and the details people usually skip." +
       (c.type === "choice" ? " Also say briefly why the tempting wrong options are wrong." : ""),
-    "Format: 3 to 5 short paragraphs of 2 to 4 sentences each, about 250 words in total. No bullet or numbered lists, no headings, no tables, no emojis.",
-    "You may use **bold** for key terms, `inline code`, and at most one small code block in triple backticks when an example really helps.",
+    "Format: Markdown, 3 to 5 short paragraphs of 2 to 4 sentences each, about 250 words in total. No bullet or numbered lists, no headings, no tables, no emojis.",
+    "Put every method, property, keyword, type or value in `backticks` (e.g. `controller.abort()`), **bold** the key terms, and put a code example in a fenced block with its language (```js … ```) when it helps.",
     "Start directly with the explanation (no greeting or introduction) and don't end with a question, so I can paste your answer as a note.",
     "Answer in the same language as the question.",
   );

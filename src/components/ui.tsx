@@ -1,5 +1,6 @@
 import { Loader2, type LucideIcon } from "lucide-react";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { highlight } from "../lib/highlight";
 
 type Variant = "primary" | "secondary" | "ghost" | "success" | "danger";
 const VARIANTS: Record<Variant, string> = {
@@ -81,20 +82,19 @@ export function Modal({ children, onClose, width = "max-w-[460px]", label }: { c
 
 /** Tiny Markdown renderer: headings, paragraphs, lists, tables, **bold**, `code` and fenced code. No HTML is injected. */
 export function Markdown({ text }: { text: string }) {
-  const blocks = ("\n" + text.replace(/\r\n/g, "\n") + "\n").split(/\n```[\w-]*\n([\s\S]*?)\n```(?=\n)/);
-  return (
-    <div className="md">
-      {blocks.map((b, i) =>
-        i % 2 === 1 ? (
-          <pre key={i}>
-            <code>{b}</code>
-          </pre>
-        ) : (
-          mdBlocks(b, i)
-        ),
-      )}
-    </div>
-  );
+  // split → [text, lang, code, text, lang, code, …]
+  const parts = ("\n" + text.replace(/\r\n/g, "\n") + "\n").split(/\n[ \t]*```[ \t]*([\w#+.-]*)[^\n]*\n([\s\S]*?)\n[ \t]*```[ \t]*(?=\n)/);
+  const out: ReactNode[] = [];
+  for (let i = 0; i < parts.length; i += 3) {
+    out.push(...mdBlocks(parts[i], i));
+    if (i + 2 < parts.length)
+      out.push(
+        <pre key={`c${i}`} data-lang={parts[i + 1] || undefined}>
+          <code>{highlight(parts[i + 2], parts[i + 1])}</code>
+        </pre>,
+      );
+  }
+  return <div className="md">{out}</div>;
 }
 
 const isRow = (l: string) => /^\s*\|.*\|\s*$/.test(l);
@@ -157,7 +157,7 @@ function mdBlocks(src: string, i: number): ReactNode[] {
 function inline(s: string): ReactNode[] {
   return s.split(/(`[^`]+`|\*\*[^*]+\*\*)/g).map((part, i) =>
     part.startsWith("`") && part.endsWith("`") ? (
-      <code key={i}>{part.slice(1, -1)}</code>
+      <code key={i}>{highlight(part.slice(1, -1))}</code>
     ) : part.startsWith("**") && part.endsWith("**") ? (
       <strong key={i}>{part.slice(2, -2)}</strong>
     ) : (

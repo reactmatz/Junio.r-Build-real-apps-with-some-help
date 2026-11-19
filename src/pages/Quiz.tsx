@@ -2,6 +2,7 @@ import { ArrowLeft, ArrowRight, Check, ChevronDown, ClipboardCopy, FileUp, Layer
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Button, Card, Markdown, Progress, SectionLabel } from "../components/ui";
 import { api, errorText } from "../lib/api";
+import { fencePlainCode, htmlToMarkdown } from "../lib/highlight";
 import { aiContext, MASTERED_BOX, QUIZ_PROMPT, pick, review, shuffle, stats, when, type CardNote, type Deck, type DeckProgress, type DeckSummary, type Mode, type QuizCard } from "../lib/quizzes";
 
 type Header = (center?: React.ReactNode, right?: React.ReactNode) => React.ReactNode;
@@ -719,11 +720,23 @@ function CardTools({ deck, card, note, onNote }: { deck: Deck; card: QuizCard; n
             autoFocus
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
+            onPaste={(e) => {
+              // Keep the formatting of an AI answer copied from the chat: HTML → Markdown, or fence bare code lines.
+              const html = e.clipboardData.getData("text/html");
+              const plain = e.clipboardData.getData("text/plain");
+              const md = html && /<(pre|code|strong|b|p|li|h\d|table)\b/i.test(html) ? htmlToMarkdown(html) : fencePlainCode(plain);
+              if (!md || md === plain) return;
+              e.preventDefault();
+              const el = e.currentTarget;
+              const next = draft.slice(0, el.selectionStart) + md + draft.slice(el.selectionEnd);
+              setDraft(next);
+              requestAnimationFrame(() => el.setSelectionRange(el.selectionStart + md.length, el.selectionStart + md.length));
+            }}
             onKeyDown={(e) => {
               if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) void save(draft);
               if (e.key === "Escape") setEditing(false);
             }}
-            placeholder="Write what you want to remember, or paste the AI's answer. Supports **bold**, `code` and code blocks."
+            placeholder="Write what you want to remember, or paste the AI's answer: code blocks, `code` and **bold** keep their formatting and colors."
             rows={8}
             maxLength={20000}
             className="min-h-[160px] resize-y rounded-lg border border-line bg-canvas px-3 py-2.5 font-sans text-[13.5px] leading-relaxed outline-none placeholder:text-muted focus:border-amber"

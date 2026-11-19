@@ -90,6 +90,27 @@ textarea,
 .md pre code {
   @apply bg-transparent p-0;
 }
+.md pre[data-lang] {
+  @apply relative pt-6;
+}
+.md pre[data-lang]::before {
+  content: attr(data-lang);
+  @apply absolute top-1.5 right-3 font-sans text-[10px] font-semibold tracking-wide text-muted uppercase;
+}
+/* Syntax colors (VS Code Dark+) for code in lessons, quiz cards and notes */
+.tok-kw { color: #569cd6; }
+.tok-ctl { color: #c586c0; }
+.tok-fn { color: #dcdcaa; }
+.tok-prop,
+.tok-var,
+.tok-attr { color: #9cdcfe; }
+.tok-type,
+.tok-tag { color: #4ec9b0; }
+.tok-str { color: #ce9178; }
+.tok-num { color: #b5cea8; }
+.tok-com { color: #6a9955; font-style: italic; }
+.tok-sel { color: #d7ba7d; }
+.tok-punc { color: #808080; }
 .md ul,
 .md ol {
   @apply my-1 pl-5;
