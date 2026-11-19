@@ -51,7 +51,8 @@ Text fields support the same small Markdown as lessons: **bold**, `inline code`,
 - Flip cards: you reveal the answer and grade yourself. Choice cards: the app grades you.
 - Leitner boxes: a right answer moves the card up a box and it comes back in 1, 3, 7, 14 and 30 days. A wrong answer sends it back to box 1 and repeats it at the end of the session. Box 4 or higher counts as mastered.
 - Only the first answer to a card in a session changes its schedule.
-- **Explain more** (after answering) asks the AI chosen in Settings (Gemini or Claude) for a deeper explanation of the concept, with follow-up questions. Explanations are cached per card on the PC, so opening one again costs no quota.
+- **Copy for AI** copies the card (question, options, right answer) plus instructions on how to answer (short paragraphs, no lists) to paste in any AI chat.
+- **Add note** saves your own note on a card, such as the AI's answer. Next time the card shows up, open it from **My note**. Notes stay on the PC (`quizzes/notes.json`) and survive re-imports and progress resets.
 
 ## Generating a deck with any AI
 

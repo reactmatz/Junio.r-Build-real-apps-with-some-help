@@ -1,8 +1,8 @@
-import { ArrowLeft, ArrowRight, Check, ClipboardCopy, FileUp, Layers, RotateCcw, Send, Shuffle, Sparkles, Target, Trash2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronDown, ClipboardCopy, FileUp, Layers, NotebookPen, Pencil, RotateCcw, Shuffle, Sparkles, Target, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Button, Card, Markdown, Progress, SectionLabel } from "../components/ui";
 import { api, errorText } from "../lib/api";
-import { MASTERED_BOX, QUIZ_PROMPT, pick, review, shuffle, stats, when, type Deck, type DeckProgress, type DeckSummary, type Mode, type QuizCard } from "../lib/quizzes";
+import { aiContext, MASTERED_BOX, QUIZ_PROMPT, pick, review, shuffle, stats, when, type CardNote, type Deck, type DeckProgress, type DeckSummary, type Mode, type QuizCard } from "../lib/quizzes";
 
 type Header = (center?: React.ReactNode, right?: React.ReactNode) => React.ReactNode;
 
@@ -392,6 +392,11 @@ function Session({
   const [right, setRight] = useState<string[]>([]);
   const [wrong, setWrong] = useState<string[]>([]);
   const [err, setErr] = useState<string | null>(null);
+  const [notes, setNotes] = useState<Record<string, CardNote>>({});
+
+  useEffect(() => {
+    api.quizNotes(deck.id).then(setNotes, () => undefined);
+  }, [deck.id]);
 
   const cur = queue[at];
   const done = at >= queue.length;
@@ -593,7 +598,18 @@ function Session({
             )}
           </Card>
 
-          {(revealed || answered) && <ExplainMore key={card.id} deckId={deck.id} cardId={card.id} />}
+          <CardTools
+            key={card.id + (cur.retry ? "-again" : "")}
+            deck={deck}
+            card={card}
+            note={notes[card.id]}
+            onNote={(n) =>
+              setNotes((all) => {
+                const { [card.id]: _old, ...rest } = all;
+                return n ? { ...rest, [card.id]: n } : rest;
+              })
+            }
+          />
 
           <div className="flex min-h-11 flex-wrap items-center justify-center gap-2">
             {card.type === "flip" && !revealed && (
@@ -629,102 +645,117 @@ function Kbd({ children }: { children: React.ReactNode }) {
   return <kbd className="ml-1 rounded border border-fg/20 px-1.5 py-px font-mono text-[10px] font-medium opacity-80">{children}</kbd>;
 }
 
-// ------------------------------------------------------------------ explain more (AI)
+// ------------------------------------------------------------------ copy for AI + notes
 
 /**
- * "Explain more": asks the AI in Settings (Gemini or Claude) for a deeper explanation of the card's concept, then allows
- * follow-up questions. The explanation is cached per card on the PC, so opening it again costs no quota.
+ * Under each card: "Copy for AI" puts the card and answer-format instructions on the clipboard, to paste in any AI chat;
+ * "Add note" saves your own note (or the AI's answer). A saved note shows up as a collapsible "My note" on the card.
  */
-function ExplainMore({ deckId, cardId }: { deckId: string; cardId: string }) {
-  const [text, setText] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+function CardTools({ deck, card, note, onNote }: { deck: Deck; card: QuizCard; note: CardNote | undefined; onNote: (n: CardNote | null) => void }) {
+  const [copied, setCopied] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [question, setQuestion] = useState("");
-  const [thread, setThread] = useState<{ q: string; a: string }[]>([]);
-  const [asking, setAsking] = useState(false);
 
-  const explain = async (refresh = false) => {
-    setLoading(true);
-    setErr(null);
+  const copy = async () => {
     try {
-      setText(await api.explainQuizCard(deckId, cardId, refresh));
-    } catch (e) {
-      setErr(errorText(e));
-    } finally {
-      setLoading(false);
+      await navigator.clipboard.writeText(aiContext(deck, card));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      setErr("Couldn't copy to the clipboard.");
     }
   };
 
-  const ask = async () => {
-    const q = question.trim();
-    if (!q || asking) return;
-    setAsking(true);
+  const edit = () => {
+    setDraft(note?.text ?? "");
+    setEditing(true);
+    setErr(null);
+  };
+
+  const save = async (text: string) => {
+    setSaving(true);
     setErr(null);
     try {
-      const a = await api.quizFollowUp(deckId, cardId, q);
-      setThread((t) => [...t, { q, a }]);
-      setQuestion("");
+      onNote(await api.saveQuizNote(deck.id, card.id, text));
+      setEditing(false);
+      setOpen(true);
     } catch (e) {
       setErr(errorText(e));
     } finally {
-      setAsking(false);
+      setSaving(false);
     }
   };
-
-  if (text === null)
-    return (
-      <div className="flex flex-col items-center gap-2">
-        <Button icon={Sparkles} loading={loading} onClick={() => void explain()}>
-          {loading ? "Explaining…" : "Explain more"}
-        </Button>
-        {err && <p className="max-w-[560px] text-center text-sm text-red">{err}</p>}
-      </div>
-    );
 
   return (
-    <Card className="flex flex-col gap-4 border-violet/40 p-6">
-      <div className="flex items-center gap-2">
-        <Sparkles size={14} className="text-violet-soft" />
-        <SectionLabel>In depth</SectionLabel>
-        <button
-          onClick={() => void explain(true)}
-          disabled={loading}
-          title="Write a new explanation"
-          className="ml-auto flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px] text-muted hover:bg-elevated hover:text-fg disabled:opacity-50"
-        >
-          <RotateCcw size={12} className={loading ? "animate-spin" : ""} /> Regenerate
-        </button>
-      </div>
-      <div className="text-[14px] leading-relaxed">
-        <Markdown text={text} />
-      </div>
-      {thread.map((m, i) => (
-        <div key={i} className="flex flex-col gap-2 border-t border-line pt-4">
-          <div className="text-[13px] font-semibold text-fg">{m.q}</div>
-          <div className="text-[14px] leading-relaxed">
-            <Markdown text={m.a} />
+    <div className="flex flex-col gap-3">
+      {note && !editing && (
+        <Card className="overflow-hidden">
+          <button onClick={() => setOpen((o) => !o)} className="flex w-full items-center gap-2 px-5 py-3 text-left hover:bg-elevated/60">
+            <NotebookPen size={14} className="text-amber" />
+            <span className="text-[13px] font-semibold">My note</span>
+            <span className="font-mono text-[11px] text-muted">{new Date(note.updatedAt).toLocaleDateString()}</span>
+            <ChevronDown size={15} className={`ml-auto text-muted transition ${open ? "rotate-180" : ""}`} />
+          </button>
+          {open && (
+            <div className="flex flex-col gap-3 border-t border-line px-5 py-4">
+              <div className="text-[14px] leading-relaxed">
+                <Markdown text={note.text} />
+              </div>
+            </div>
+          )}
+        </Card>
+      )}
+
+      {editing && (
+        <Card className="flex flex-col gap-3 border-amber/40 p-5">
+          <div className="flex items-center gap-2">
+            <NotebookPen size={14} className="text-amber" />
+            <SectionLabel>{note ? "Edit note" : "New note"}</SectionLabel>
           </div>
+          <textarea
+            autoFocus
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) void save(draft);
+              if (e.key === "Escape") setEditing(false);
+            }}
+            placeholder="Write what you want to remember, or paste the AI's answer. Supports **bold**, `code` and code blocks."
+            rows={8}
+            maxLength={20000}
+            className="min-h-[160px] resize-y rounded-lg border border-line bg-canvas px-3 py-2.5 font-sans text-[13.5px] leading-relaxed outline-none placeholder:text-muted focus:border-amber"
+          />
+          <div className="flex items-center gap-2">
+            <span className="text-[11.5px] text-muted">Ctrl+Enter to save · Esc to cancel</span>
+            {note && (
+              <Button size="sm" variant="ghost" icon={Trash2} className="ml-auto hover:text-red" disabled={saving} onClick={() => void save("")}>
+                Delete
+              </Button>
+            )}
+            <Button size="sm" variant="ghost" className={note ? "" : "ml-auto"} onClick={() => setEditing(false)}>
+              Cancel
+            </Button>
+            <Button size="sm" variant="primary" icon={Check} loading={saving} disabled={!draft.trim()} onClick={() => void save(draft)}>
+              Save note
+            </Button>
+          </div>
+        </Card>
+      )}
+
+      {!editing && (
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <Button size="sm" variant="ghost" icon={copied ? Check : ClipboardCopy} onClick={() => void copy()} title="Copies the card and how to answer, to paste in any AI chat">
+            {copied ? "Copied — paste it in any AI chat" : "Copy for AI"}
+          </Button>
+          <Button size="sm" variant="ghost" icon={note ? Pencil : NotebookPen} onClick={edit}>
+            {note ? "Edit note" : "Add note"}
+          </Button>
         </div>
-      ))}
-      <form
-        className="flex gap-2 border-t border-line pt-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void ask();
-        }}
-      >
-        <input
-          value={question}
-          onChange={(e) => setQuestion(e.target.value)}
-          placeholder="Still unsure? Ask a follow-up…"
-          maxLength={1000}
-          className="min-w-0 flex-1 rounded-lg border border-line bg-canvas px-3 py-2 text-[13.5px] outline-none placeholder:text-muted focus:border-violet"
-        />
-        <Button type="submit" variant="primary" icon={Send} loading={asking} disabled={!question.trim()}>
-          Ask
-        </Button>
-      </form>
-      {err && <p className="text-sm text-red">{err}</p>}
-    </Card>
+      )}
+      {err && <p className="text-center text-sm text-red">{err}</p>}
+    </div>
   );
 }

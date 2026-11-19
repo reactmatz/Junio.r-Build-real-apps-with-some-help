@@ -22,6 +22,9 @@ public sealed record QuizCard(string Id, string Type, string Topic, string Front
 
 public sealed record DeckSummary(string Id, string Title, string Description, IReadOnlyList<string> Tags, int Cards, DateTimeOffset ImportedAt);
 
+/// <summary>A note the user wrote on a card (their own words, or an AI answer they pasted).</summary>
+public sealed record CardNote(string Text, DateTimeOffset UpdatedAt);
+
 /// <summary>Spaced repetition state of one card: Leitner box 1..5 and when it is due again.</summary>
 public sealed record CardState(int Box, DateTimeOffset Due, int Right, int Wrong);
 
@@ -164,7 +167,7 @@ public sealed class QuizStore(string dataDir)
     }
 
     private string ProgressFile => Path.Combine(_root, "progress.json");
-    private string ExplanationsFile => Path.Combine(_root, "explanations.json");
+    private string NotesFile => Path.Combine(_root, "notes.json"); // kept when a deck is re-imported or its progress reset
 
     public IReadOnlyList<DeckSummary> List()
     {
@@ -172,7 +175,7 @@ public sealed class QuizStore(string dataDir)
         var list = new List<DeckSummary>();
         foreach (var f in Directory.EnumerateFiles(_root, "*.json"))
         {
-            if (Path.GetFileName(f) is "progress.json" or "explanations.json") continue;
+            if (Path.GetFileName(f) is "progress.json" or "notes.json") continue;
             try
             {
                 var d = JsonSerializer.Deserialize<Deck>(System.IO.File.ReadAllText(f), Json.Options);
@@ -252,29 +255,40 @@ public sealed class QuizStore(string dataDir)
         }
     }
 
-    /// <summary>Cached "Explain more" answer of a card, if any.</summary>
-    public string? Explanation(string deckId, string cardId)
+    /// <summary>The user's own notes on a deck's cards: card id → note.</summary>
+    public Dictionary<string, CardNote> Notes(string deckId)
     {
-        lock (_gate) return LoadExplanations().GetValueOrDefault($"{deckId}/{cardId}");
+        _ = File(deckId);
+        lock (_gate) return LoadNotes().GetValueOrDefault(deckId) ?? new();
     }
 
-    public void SaveExplanation(string deckId, string cardId, string text)
+    /// <summary>Saves (or, with empty text, deletes) the note of a card.</summary>
+    public CardNote? SaveNote(string deckId, string cardId, string text)
     {
+        _ = File(deckId);
+        if (string.IsNullOrWhiteSpace(cardId) || cardId.Length > 120) throw new HostException("Invalid card id.");
+        text = (text ?? "").Trim();
+        if (text.Length > 20_000) throw new HostException("A note can have up to 20,000 characters.");
         lock (_gate)
         {
-            var all = LoadExplanations();
-            all[$"{deckId}/{cardId}"] = text;
+            var all = LoadNotes();
+            if (!all.TryGetValue(deckId, out var cards)) all[deckId] = cards = new Dictionary<string, CardNote>();
+            CardNote? note = null;
+            if (text.Length == 0) cards.Remove(cardId);
+            else cards[cardId] = note = new CardNote(text, DateTimeOffset.Now);
+            if (cards.Count == 0) all.Remove(deckId);
             Directory.CreateDirectory(_root);
-            WriteAtomic(ExplanationsFile, JsonSerializer.Serialize(all, Json.Options));
+            WriteAtomic(NotesFile, JsonSerializer.Serialize(all, Json.Options));
+            return note;
         }
     }
 
-    private Dictionary<string, string> LoadExplanations()
+    private Dictionary<string, Dictionary<string, CardNote>> LoadNotes()
     {
         try
         {
-            return System.IO.File.Exists(ExplanationsFile)
-                ? JsonSerializer.Deserialize<Dictionary<string, string>>(System.IO.File.ReadAllText(ExplanationsFile), Json.Options) ?? new()
+            return System.IO.File.Exists(NotesFile)
+                ? JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, CardNote>>>(System.IO.File.ReadAllText(NotesFile), Json.Options) ?? new()
                 : new();
         }
         catch (JsonException)

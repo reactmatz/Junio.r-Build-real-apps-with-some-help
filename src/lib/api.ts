@@ -11,7 +11,7 @@ import type {
   TerminalLine,
 } from "./types";
 import type { Course, CourseProgress, CourseSummary } from "./courses";
-import type { CardState, Deck, DeckProgress, DeckSummary } from "./quizzes";
+import type { CardNote, CardState, Deck, DeckProgress, DeckSummary } from "./quizzes";
 
 /** Typed wrappers around the .NET commands (desktop/Junior.Core/CommandRouter.cs). */
 export const api = {
@@ -72,8 +72,8 @@ export const api = {
   deleteQuiz: (id: string) => invoke<null>("delete_quiz", { id }),
   saveQuizCard: (deckId: string, cardId: string, s: { box: number; due: string; right: boolean }) => invoke<CardState>("save_quiz_card", { deckId, cardId, ...s }),
   resetQuiz: (deckId: string) => invoke<null>("reset_quiz", { deckId }),
-  explainQuizCard: (deckId: string, cardId: string, refresh = false) => invoke<string>("explain_quiz_card", { deckId, cardId, refresh }),
-  quizFollowUp: (deckId: string, cardId: string, question: string) => invoke<string>("quiz_follow_up", { deckId, cardId, question }),
+  quizNotes: (deckId: string) => invoke<Record<string, CardNote>>("quiz_notes", { deckId }),
+  saveQuizNote: (deckId: string, cardId: string, text: string) => invoke<CardNote | null>("save_quiz_note", { deckId, cardId, text }),
 
   // Terminal
   runCommand: (projectId: string, command: string) => invoke<null>("run_command", { projectId, command }),

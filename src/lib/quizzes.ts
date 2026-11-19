@@ -38,6 +38,36 @@ export interface CardState {
 
 export type DeckProgress = Record<string, CardState>;
 
+/** The user's note on a card. */
+export interface CardNote {
+  text: string;
+  updatedAt: string;
+}
+
+/**
+ * Text copied by "Copy for AI": the card plus how the other AI should answer, so the answer can be pasted
+ * straight into a note (short paragraphs, no lists or headings — the note renders the same small Markdown).
+ */
+export function aiContext(deck: Deck, c: QuizCard): string {
+  const lines = [`I'm studying with flashcards (deck "${deck.title}"${c.topic ? `, topic "${c.topic}"` : ""}). Help me understand this card in depth.`, "", "QUESTION:", c.front, ""];
+  if (c.type === "choice") {
+    lines.push("OPTIONS:");
+    c.options.forEach((o, i) => lines.push(`${String.fromCharCode(65 + i)}) ${o}${i === c.answer ? "   <- correct" : ""}`));
+  } else lines.push("ANSWER:", c.back);
+  if (c.explanation) lines.push("", "SHORT EXPLANATION ON THE CARD:", c.explanation);
+  lines.push(
+    "",
+    "HOW TO ANSWER:",
+    "Explain why the answer is right and how the concept works underneath: the mechanism and the details people usually skip." +
+      (c.type === "choice" ? " Also say briefly why the tempting wrong options are wrong." : ""),
+    "Format: 3 to 5 short paragraphs of 2 to 4 sentences each, about 250 words in total. No bullet or numbered lists, no headings, no tables, no emojis.",
+    "You may use **bold** for key terms, `inline code`, and at most one small code block in triple backticks when an example really helps.",
+    "Start directly with the explanation (no greeting or introduction) and don't end with a question, so I can paste your answer as a note.",
+    "Answer in the same language as the question.",
+  );
+  return lines.join("\n");
+}
+
 // ------------------------------------------------------------------ spaced repetition (Leitner boxes)
 
 /** Days until a card comes back after a right answer puts it in box 1..5. */
